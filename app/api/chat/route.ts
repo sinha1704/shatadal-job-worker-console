@@ -10,17 +10,22 @@ const TMP_KB_PATH = '/tmp/data/knowledge.json';
 
 const SHATADAL_PROFILE = `
 Candidate Name: Shatadal Sundar Sinha
-Title: Senior Front-End Developer / UI Engineer
+Title: Technical Team Lead • React.js • Next.js • Angular • TypeScript • Node.js • Fastify • MongoDB • AI Agents
 Email: shatadal17@gmail.com
 Phone Numbers: +91 70636 44658, +91 93824 68250
 Location: Kolkata, West Bengal, India
 Personal Portfolio & AI Agent: shatadalpersonalassistent.vercel.app
 
 PROFESSIONAL SUMMARY:
-Senior Front-End Developer with approximately 5 years of experience building high-performance web applications across SaaS, EdTech, and PropTech domains. Specializes in React.js, Next.js, and TypeScript on the front end, with additional experience in Angular for component-driven UI development. Hands-on backend experience in Node.js, Express.js, EJS, and MongoDB, with a growing focus on designing and deploying autonomous AI agents (including browser-automation and chatbot agents). Proven track record of leading product development, integrating payment gateways (Razorpay, Cashfree, Instamojo), designing REST APIs, and optimizing web performance.
+Technical Team Lead with around 5 years of experience building web applications for SaaS, EdTech, and PropTech companies. Started as a front-end developer and now leads projects at Klizo Solutions, planning the work, guiding the team, and making sure features are delivered on time. Works mainly with React.js, Next.js, and TypeScript on the front end, and Node.js, Express.js, Fastify, and MongoDB on the back end, with some experience in Angular. Has also built AI agents for browser automation, WhatsApp lead outreach, and customer support chatbots. Comfortable with payment gateway integration, REST API design, and working closely with designers, developers, and clients.
 
 WORK EXPERIENCE:
-1. Senior Front-End Developer | Webskitters Technology Solutions Pvt. Ltd. (Kolkata, India) | Aug 2024 – Present
+1. Technical Team Lead | Klizo Solutions | 21 Sep 2026 – Present
+   - SpectoSoft – Internal Employee Activity Tracking System (Project Lead): Leading end-to-end development of SpectoSoft, tracking active working time, assigned sheets, PC activity, and building management dashboards.
+   - Interview Screener AI – AI Interview Platform (Project Lead): Leading development of an online AI interview platform generating CV-based questions, voice-to-text capture, and AI scoring reports.
+   - PHONESB2B – Electronics B2B Marketplace with WhatsApp AI Gateway (Project Lead): Leading B2B electronics hub with WhatsApp AI gateway (text, PDF, image, Excel parsing) powered by Gemini Flash, Groq LLMs, RabbitMQ, and Redis.
+
+2. Senior Front-End Developer | Webskitters Technology Solutions Pvt. Ltd. (Kolkata, India) | Aug 2024 – 30 Jun 2026
    - WebSkitters Academy (Student CRM Portal - In-house Product Front-End Lead): Led frontend development from scratch using Next.js, TypeScript, and Material UI. Integrated Razorpay, Cashfree, and Instamojo. Achieved sub-2s LCP.
    - Qpulse AI-Powered Resume Builder: Built AI-driven builder and admin dashboard using Next.js, TypeScript, Node.js REST APIs. Integrated AI models and real-time career chatbot.
    - AI Job-Application Automation Agent: Designed and built an autonomous browser-automation agent using Playwright/TypeScript to automate job applications.
@@ -134,7 +139,7 @@ ${knowledgeContext}`
             content: message,
           }
         ],
-        model: 'llama-3.1-8b-instant',
+        model: 'qwen/qwen3.8-27b',
         max_tokens: 512,
         temperature: 0.7,
       });
@@ -166,11 +171,12 @@ function getLocalFallbackResponse(message: string): string {
   const configLocation = isVercelEnv ? "Vercel Environment Variables Dashboard" : ".env file";
   
   if (msg.includes("shatadal")) {
-    return "Shatadal Sundar Sinha is a Senior Front-End Developer & UI Engineer with approximately 5 years of experience specializing in React.js, Next.js, and TypeScript. He has built high-performance web applications across SaaS, EdTech, and PropTech domains, and has worked with Webskitters, Ebrotech, and Brenolabs. He also specializes in building autonomous AI agents and browser automation.";
+    return "Shatadal Sundar Sinha is a Technical Team Lead at Klizo Solutions with around 5 years of experience specializing in React.js, Next.js, TypeScript, Node.js, Fastify, MongoDB, and AI Agents. He has built high-performance web applications across SaaS, EdTech, and PropTech domains, and has worked with Klizo Solutions, Webskitters, Ebrotech, and Brenolabs.";
   }
   if (msg.includes("experience") || msg.includes("work") || msg.includes("company") || msg.includes("history")) {
     return "Shatadal's work experience includes:\n" +
-      "- Senior Front-End Developer at Webskitters Technology Solutions Pvt. Ltd. (Aug 2024 - Present), leading the WebSkitters Academy CRM portal, building Qpulse AI Resume Builder, and developing autonomous AI job-application agents.\n" +
+      "- Technical Team Lead at Klizo Solutions (21 Sep 2026 - Present), leading SpectoSoft, Interview Screener AI, and PHONESB2B (with WhatsApp AI Gateway).\n" +
+      "- Senior Front-End Developer at Webskitters Technology Solutions Pvt. Ltd. (Aug 2024 - 30 Jun 2026), leading the WebSkitters Academy CRM portal, building Qpulse AI Resume Builder, and developing autonomous AI job-application agents.\n" +
       "- Front-End Developer at Ebrotech Software Solutions Pvt. Ltd. (Jun 2023 - Aug 2024), building Tenant/Visitor Management Systems and Entra Office App dashboards with Angular and React.\n" +
       "- Front-End Developer & Intern at Brenolabs Pvt. Ltd. (Sep 2021 - May 2023), building doctor appointment schedulers, school management platforms, and e-commerce frontends.";
   }
