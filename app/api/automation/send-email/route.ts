@@ -71,11 +71,16 @@ export async function POST(request: Request) {
       fs.writeFileSync(configFile, JSON.stringify(configToSave, null, 2), 'utf-8');
     }
 
-    // Configure Nodemailer transporter
+    // Configure Nodemailer transporter with connection pooling
     const transporter = nodemailer.createTransport({
-      host: config.host,
+      pool: true,
+      maxConnections: 1,
+      maxMessages: 100,
+      rateLimit: 1,
+      rateDelta: 3000,
+      host: config.host || 'smtp.gmail.com',
       port: parseInt(config.port) || 465,
-      secure: !!config.secure,
+      secure: config.secure === undefined ? true : !!config.secure,
       auth: {
         user: config.username,
         pass: config.password
@@ -107,6 +112,12 @@ export async function POST(request: Request) {
       const cleanEmail = email.trim();
       if (!cleanEmail) return { email: '', success: false, error: 'Empty email' };
       
+      // Strict Restriction: NEVER send emails to Webskitters or Klizo under any circumstance
+      if (/webskitters?|klizo/i.test(cleanEmail)) {
+        console.warn(`[Send Email API] 🛑 STRICT RESTRICTION: Blocked email to restricted company: ${cleanEmail}`);
+        return { email: cleanEmail, success: false, error: 'Strictly Restricted Company (Webskitters / Klizo)' };
+      }
+
       try {
         await transporter.sendMail({
           from: fromAddress,

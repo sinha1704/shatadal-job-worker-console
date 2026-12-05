@@ -49,13 +49,17 @@ function migrateStatsWithEmails(stats: PersistentStats) {
     const leadsContent = fs.readFileSync(leadsFilePath, 'utf-8');
     const leads = JSON.parse(leadsContent);
     
-    // Get all emailed leads with valid timestamp
-    const emailedLeads = leads.filter((l: any) => l.emailedAt).map((l: any) => {
-      return {
-        email: l.email,
-        timestamp: new Date(l.emailedAt).getTime()
-      };
-    });
+    // Get all emailed leads with valid timestamp and date string
+    const emailedLeads = leads
+      .filter((l: any) => l.emailedAt)
+      .map((l: any) => {
+        const d = new Date(l.emailedAt);
+        return {
+          email: l.email,
+          timestamp: d.getTime(),
+          dateStr: !isNaN(d.getTime()) ? d.toISOString().split('T')[0] : null
+        };
+      });
     
     // Initialize emailsSent to 0 for all sessions
     for (const s of stats.sessions) {
@@ -65,11 +69,27 @@ function migrateStatsWithEmails(stats: PersistentStats) {
       stats.currentSession.emailsSent = 0;
     }
     
-    // Attribute each emailed lead to a session
+    // Reset totalEmailsSent across dailyStats
+    for (const date in stats.dailyStats) {
+      stats.dailyStats[date].totalEmailsSent = 0;
+    }
+    
+    // Attribute each emailed lead to its session (if matched) and to its dailyStats date
     for (const lead of emailedLeads) {
-      let matched = false;
-      
-      // Try to find a matching session
+      if (lead.dateStr) {
+        if (!stats.dailyStats[lead.dateStr]) {
+          stats.dailyStats[lead.dateStr] = {
+            runsCount: 0,
+            totalRuntimeSeconds: 0,
+            totalApplied: 0,
+            totalAttempts: 0,
+            totalEmailsSent: 0
+          };
+        }
+        stats.dailyStats[lead.dateStr].totalEmailsSent = (stats.dailyStats[lead.dateStr].totalEmailsSent || 0) + 1;
+      }
+
+      // Try to attribute to a session window for detailed session log display
       for (const session of stats.sessions) {
         const startMs = parseInt(session.id);
         let durationSeconds = 0;
@@ -81,51 +101,20 @@ function migrateStatsWithEmails(stats: PersistentStats) {
         if (hourMatch) durationSeconds += parseInt(hourMatch[1]) * 3600;
         if (minMatch) durationSeconds += parseInt(minMatch[1]) * 60;
         if (secMatch) durationSeconds += parseInt(secMatch[1]);
+        if (durationSeconds === 0) durationSeconds = 900; 
         
-        // If aborted or 0, give it a default 15 min window
-        if (durationSeconds === 0) {
-          durationSeconds = 900; 
-        }
-        
-        const endMs = startMs + (durationSeconds * 1000) + 10000; // 10s buffer
+        const endMs = startMs + (durationSeconds * 1000) + 10000;
         
         if (lead.timestamp >= startMs && lead.timestamp <= endMs) {
           session.emailsSent = (session.emailsSent || 0) + 1;
-          matched = true;
           break;
         }
-      }
-      
-      // If not matched, check if it fits in active current session
-      if (!matched && stats.currentSession) {
-        const startMs = parseInt(stats.currentSession.id);
-        if (lead.timestamp >= startMs && lead.timestamp <= Date.now()) {
-          stats.currentSession.emailsSent = (stats.currentSession.emailsSent || 0) + 1;
-          matched = true;
-        }
-      }
-    }
-    
-    // Reset/rebuild totalEmailsSent in dailyStats
-    for (const date in stats.dailyStats) {
-      stats.dailyStats[date].totalEmailsSent = 0;
-    }
-    
-    // Sum from history sessions
-    for (const session of stats.sessions) {
-      const date = session.date;
-      if (date && stats.dailyStats[date]) {
-        if (stats.dailyStats[date].totalEmailsSent === undefined) {
-          stats.dailyStats[date].totalEmailsSent = 0;
-        }
-        stats.dailyStats[date].totalEmailsSent += (session.emailsSent || 0);
       }
     }
     
     console.log('[AutomationManager] Stats email migration complete!');
   } catch (err) {
     console.error('[AutomationManager] Error migrating stats:', err);
-    // fallback default to 0
     for (const s of stats.sessions) {
       if (s.emailsSent === undefined) s.emailsSent = 0;
     }
@@ -286,13 +275,41 @@ class AutomationManager {
       }
     }, 2000);
 
+    // Read .env file FRESH at spawn time (bypasses Next.js stale env cache)
+    // This ensures any env changes take effect without server restart
+    const freshEnv: Record<string, string> = {};
+    const envFilePath = path.join(process.cwd(), '.env');
+    if (fs.existsSync(envFilePath)) {
+      try {
+        const envContent = fs.readFileSync(envFilePath, 'utf-8');
+        for (const line of envContent.split('\n')) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith('#')) continue;
+          const eqIdx = trimmed.indexOf('=');
+          if (eqIdx < 1) continue;
+          const key = trimmed.substring(0, eqIdx).trim();
+          const val = trimmed.substring(eqIdx + 1).trim().replace(/^"|"$/g, '').replace(/^'|'$/g, '');
+          freshEnv[key] = val;
+        }
+      } catch (e) {
+        console.warn('[AutomationManager] Could not read .env file for fresh env:', e);
+      }
+    }
+
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      ...freshEnv,          // Fresh .env values always override stale Next.js env
       FORCE_COLOR: 'true'
     };
 
     if (portals && portals.length > 0) {
       env.PORTALS = portals.join(',');
+    }
+
+    // Auto-enable LinkedIn Feed Scouter if 'feed' portal is selected
+    if (portals && portals.includes('feed')) {
+      env.ALLOW_UNSAFE_LINKEDIN = 'true';
+      console.log('[AutomationManager] Feed portal detected — setting ALLOW_UNSAFE_LINKEDIN=true for this run.');
     }
 
     // Spawn tsx on Windows. Using shell: true handles command pathing correctly

@@ -1,6 +1,16 @@
 import { NextResponse } from 'next/server';
 import { automationManager } from '../manager';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function GET() {
+  return NextResponse.json({
+    status: 'ready',
+    isRunning: automationManager.isRunning()
+  });
+}
+
 export async function POST(request: Request) {
   try {
     if (process.env.VERCEL) {

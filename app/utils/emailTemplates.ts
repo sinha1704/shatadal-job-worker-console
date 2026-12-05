@@ -1,6 +1,7 @@
 /**
  * Generates a complete, professional HTML outreach email for recruiters.
- * Contains the FULL CV: all work experience, all projects, all skill categories, education.
+ * Contains the FULL UPDATED CV: all work experience including Technical Team Lead at Klizo Solutions,
+ * all projects, all skill categories, and education.
  * Uses inline CSS for maximum email client compatibility.
  */
 export function getGraphicOutreachTemplate(customMessage: string): string {
@@ -29,7 +30,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-  <title>Shatadal Sundar Sinha — Senior Front-End Developer</title>
+  <title>Shatadal Sundar Sinha — Technical Team Lead</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <style type="text/css">
     body { margin:0; padding:0; width:100% !important; background-color:#020617;
@@ -69,7 +70,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           <tr>
             <td style="padding-top:7px;font-size:11.5px;font-weight:700;color:#ddd6fe;
                         text-transform:uppercase;letter-spacing:0.1em;">
-              Senior Front-End Developer &bull; React.js &bull; Next.js &bull; Angular &bull; TypeScript &bull; Node.js &bull; AI&nbsp;Agents
+              Technical Team Lead &bull; React.js &bull; Next.js &bull; Angular &bull; TypeScript &bull; Node.js &bull; Fastify &bull; MongoDB &bull; AI&nbsp;Agents
             </td>
           </tr>
           <!-- Contact bar -->
@@ -120,13 +121,13 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
             </td>
             <td width="2%"></td>
             <td width="19%" align="center" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:11px 6px;">
-              <div style="font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">CORE</div>
-              <div style="font-size:12.5px;font-weight:800;color:#a78bfa;white-space:nowrap;">React/Next/</div>
+              <div style="font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">ROLE</div>
+              <div style="font-size:11.5px;font-weight:800;color:#a78bfa;white-space:nowrap;">Tech Team Lead</div>
             </td>
             <td width="2%"></td>
             <td width="19%" align="center" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:11px 6px;">
-              <div style="font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">DOMAIN</div>
-              <div style="font-size:10px;font-weight:800;color:#fb923c;white-space:nowrap;">SaaS/EdTech/Ai Agent</div>
+              <div style="font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">CORE</div>
+              <div style="font-size:11px;font-weight:800;color:#fb923c;white-space:nowrap;">React/Next/Node/AI</div>
             </td>
             <td width="2%"></td>
             <td width="19%" align="center" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:11px 6px;">
@@ -158,18 +159,15 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           <tr>
             <td style="font-size:13px;line-height:1.75;color:#94a3b8;background-color:#1e293b;
                         border:1px solid #334155;border-radius:10px;padding:15px 17px;">
-              Senior Front-End Developer with approximately <strong style="color:#e2e8f0;">5 years of experience</strong>
-              building high-performance web applications across
-              <strong style="color:#38bdf8;">SaaS, EdTech, and PropTech</strong> domains.
-              Specialises in <strong style="color:#a78bfa;">React.js, Next.js, and TypeScript</strong> on the front end,
-              with additional experience in <strong style="color:#f472b6;">Angular</strong> for component-driven UI development.
-              Hands-on backend experience in <strong style="color:#34d399;">Node.js, EJS templating, and MongoDB</strong>,
-              with a growing focus on designing and deploying
-              <strong style="color:#fb923c;">autonomous AI agents</strong> — including browser-automation agents for
-              end-to-end workflow automation and conversational chatbot agents for business use cases.
-              Proven track record in leading product development, integrating payment gateways, designing REST APIs,
-              and leveraging AI-assisted workflows — consistently delivering clean, scalable solutions in
-              cross-functional teams.
+              Technical Team Lead with around <strong style="color:#e2e8f0;">5 years of experience</strong>
+              building web applications for <strong style="color:#38bdf8;">SaaS, EdTech, and PropTech</strong> companies.
+              Started as a front-end developer and now leads projects at <strong style="color:#a78bfa;">Klizo Solutions</strong>,
+              planning the work, guiding the team, and making sure features are delivered on time. Works mainly with
+              <strong style="color:#a78bfa;">React.js, Next.js, and TypeScript</strong> on the front end, and
+              <strong style="color:#34d399;">Node.js, Express.js, Fastify, and MongoDB</strong> on the back end, with some experience in
+              <strong style="color:#f472b6;">Angular</strong>. Has also built
+              <strong style="color:#fb923c;">AI agents</strong> for browser automation, WhatsApp lead outreach, and customer support chatbots.
+              Comfortable with payment gateway integration, REST API design, and working closely with designers, developers, and clients.
             </td>
           </tr>
         </table>
@@ -179,15 +177,83 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
         <!-- ═══ WORK EXPERIENCE ═══ -->
         ${sectionTitle('💼', 'Work Experience')}
 
-        <!-- ── JOB 1: Webskitters ── -->
+        <!-- ── JOB 1: Klizo Solutions (Current) ── -->
         <table border="0" cellpadding="0" cellspacing="0" width="100%"
-               style="background-color:#1e293b;border:1.5px solid #4f46e5;border-radius:12px;margin-bottom:14px;">
+               style="background-color:#1e293b;border:1.5px solid #6366f1;border-radius:12px;margin-bottom:14px;">
+          <tr>
+            <td style="padding:16px 18px;">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="font-size:14.5px;font-weight:800;color:#818cf8;">Technical Team Lead</td>
+                  <td align="right" style="font-size:11px;color:#34d399;font-weight:700;white-space:nowrap;">21 Sep 2026 – Present</td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding-top:3px;font-size:12.5px;color:#a78bfa;font-weight:600;">
+                    Klizo Solutions
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Project 1: SpectoSoft -->
+              <div style="margin-top:13px;padding:12px 14px;background-color:#0f172a;border:1px solid #334155;border-radius:8px;">
+                <div style="font-size:12.5px;font-weight:700;color:#38bdf8;margin-bottom:7px;">
+                  📦 SpectoSoft – Internal Employee Activity Tracking System <span style="font-size:10.5px;color:#64748b;font-weight:400;">(Project Lead)</span>
+                </div>
+                <div style="font-size:12px;line-height:1.75;color:#94a3b8;">
+                  &bull;&nbsp;Leading end-to-end development of SpectoSoft, a company-internal tracking system that shows how long each employee works and what they do during working hours.<br/>
+                  &bull;&nbsp;Tracking active working time, time spent on assigned sheets, and PC activity (applications and tools in use) to highlight idle time and non-work activity.<br/>
+                  &bull;&nbsp;Designing clear dashboards and reports so data managers, team leads, and management can easily review employee activity and productivity.<br/>
+                  &bull;&nbsp;Owning technical planning, task allocation, code reviews, and delivery as Technical Team Lead for the project team.
+                </div>
+                <div style="margin-top:8px;">
+                  ${tag('React.js', '#38bdf8')}${tag('Node.js', '#34d399')}${tag('Fastify', '#a78bfa')}${tag('MongoDB')}${tag('Activity Tracking')}${tag('Dashboard')}
+                </div>
+              </div>
+
+              <!-- Project 2: Interview Screener AI -->
+              <div style="margin-top:10px;padding:12px 14px;background-color:#0f172a;border:1px solid #334155;border-radius:8px;">
+                <div style="font-size:12.5px;font-weight:700;color:#a78bfa;margin-bottom:7px;">
+                  🤖 Interview Screener AI – AI Interview Platform <span style="font-size:10.5px;color:#64748b;font-weight:400;">(Project Lead)</span>
+                </div>
+                <div style="font-size:12px;line-height:1.75;color:#94a3b8;">
+                  &bull;&nbsp;Leading development of an online AI interview platform where interviewers can conduct interviews and screen candidates based on their CVs.<br/>
+                  &bull;&nbsp;Generating a tailored question set from each candidate's CV, capturing spoken answers, and converting voice to text using speech-to-text.<br/>
+                  &bull;&nbsp;Building an AI engine that evaluates the quality of each answer, assigns scores, and compiles a final report for the interviewer.
+                </div>
+                <div style="margin-top:8px;">
+                  ${tag('Next.js', '#38bdf8')}${tag('TypeScript', '#a78bfa')}${tag('AI Agents', '#fb923c')}${tag('Speech-to-Text')}${tag('Groq LLMs')}
+                </div>
+              </div>
+
+              <!-- Project 3: PHONESB2B -->
+              <div style="margin-top:10px;padding:12px 14px;background-color:#0f172a;border:1px solid #334155;border-radius:8px;">
+                <div style="font-size:12.5px;font-weight:700;color:#34d399;margin-bottom:7px;">
+                  📱 PHONESB2B – Electronics B2B Marketplace with WhatsApp AI Gateway <span style="font-size:10.5px;color:#64748b;font-weight:400;">(Project Lead)</span>
+                </div>
+                <div style="font-size:12px;line-height:1.75;color:#94a3b8;">
+                  &bull;&nbsp;Leading development of PHONESB2B, a B2B electronic gadgets hub where sellers register and manage their inventory and stock, and customers buy directly from them.<br/>
+                  &bull;&nbsp;Built a WhatsApp AI gateway where sellers, super admins, and customers work just by messaging a number in a normal chat, sending text, PDF, image, or Excel files.<br/>
+                  &bull;&nbsp;Bot automatically reads each seller's messages and files and adds or updates their inventory and stock, so sellers need no manual management.<br/>
+                  &bull;&nbsp;Customers can contact a seller's number, and the bot answers their queries and handles orders and stock, powered by Gemini Flash and Groq LLMs with RabbitMQ and Redis.
+                </div>
+                <div style="margin-top:8px;">
+                  ${tag('WhatsApp AI Gateway', '#fb923c')}${tag('Next.js', '#38bdf8')}${tag('RabbitMQ')}${tag('Redis')}${tag('Gemini Flash')}${tag('Groq')}
+                </div>
+              </div>
+
+            </td>
+          </tr>
+        </table>
+
+        <!-- ── JOB 2: Webskitters ── -->
+        <table border="0" cellpadding="0" cellspacing="0" width="100%"
+               style="background-color:#1e293b;border:1.5px solid #334155;border-radius:12px;margin-bottom:14px;">
           <tr>
             <td style="padding:16px 18px;">
               <table border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
                   <td style="font-size:14.5px;font-weight:800;color:#818cf8;">Senior Front-End Developer</td>
-                  <td align="right" style="font-size:11px;color:#64748b;white-space:nowrap;">Aug 2024 – Present</td>
+                  <td align="right" style="font-size:11px;color:#64748b;white-space:nowrap;">Aug 2024 – 30 Jun 2026</td>
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:3px;font-size:12.5px;color:#a78bfa;font-weight:600;">
@@ -241,30 +307,46 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
                   &bull;&nbsp;Applying AI-assisted development practices to independently design, build, and iterate end-to-end.
                 </div>
                 <div style="margin-top:8px;">
-                  ${tag('Playwright', '#34d399')}${tag('TypeScript', '#a78bfa')}${tag('Groq AI', '#fb923c')}${tag('Browser Automation')}${tag('Stealth API')}
+                  ${tag('Playwright', '#34d399')}${tag('TypeScript', '#a78bfa')}${tag('Groq AI', '#fb923c')}${tag('Browser Automation')}
                 </div>
               </div>
 
               <!-- Sub-project 4 -->
               <div style="margin-top:10px;padding:12px 14px;background-color:#0f172a;border:1px solid #334155;border-radius:8px;">
                 <div style="font-size:12.5px;font-weight:700;color:#fb923c;margin-bottom:7px;">
-                  🤖 Personal AI Agent — Shatadal Personal Assistant <span style="font-size:10.5px;color:#64748b;font-weight:400;">(Self-Initiated)</span>
+                  💬 WhatsApp Lead Outreach &amp; Auto-Reply Agent <span style="font-size:10.5px;color:#64748b;font-weight:400;">(Self-Initiated Project)</span>
                 </div>
                 <div style="font-size:12px;line-height:1.75;color:#94a3b8;">
-                  &bull;&nbsp;Designed and deployed a personal conversational AI agent available at
-                  <a href="https://shatadalpersonalassistent.vercel.app" style="color:#f0abfc;">shatadalpersonalassistent.vercel.app</a>
-                  that answers questions about my background, skills, and experience.<br/>
-                  &bull;&nbsp;Built end-to-end as a light full-stack project, handling both the front-end interface and the backend/agent logic.<br/>
-                  &bull;&nbsp;Applied AI-assisted development practices to design, build, and deploy independently, reflecting growing full-stack and AI-agent capability.
+                  &bull;&nbsp;Built an automated WhatsApp lead-outreach system that ingests client-provided Excel lead sheets (20k–40k leads per batch) and processes them for immediate outreach.<br/>
+                  &bull;&nbsp;Sends personalised, individual WhatsApp messages to each lead rather than bulk/broadcast messages, improving deliverability and response quality.<br/>
+                  &bull;&nbsp;Integrated Meta's WhatsApp Business API for message delivery and used Cloudflare Workers to handle real-time webhooks powering automated AI-driven replies to inbound client responses.<br/>
+                  &bull;&nbsp;Designed the AI auto-reply logic to instantly respond to lead queries, reducing manual follow-up effort and response time.
                 </div>
                 <div style="margin-top:8px;">
-                  ${tag('Next.js', '#38bdf8')}${tag('AI Agent', '#fb923c')}${tag('Full-Stack', '#34d399')}${tag('Vercel')}
+                  ${tag('WhatsApp Business API', '#34d399')}${tag('Cloudflare Workers', '#fb923c')}${tag('AI Auto-Reply')}${tag('Meta API')}
                 </div>
               </div>
 
               <!-- Sub-project 5 -->
               <div style="margin-top:10px;padding:12px 14px;background-color:#0f172a;border:1px solid #334155;border-radius:8px;">
                 <div style="font-size:12.5px;font-weight:700;color:#f472b6;margin-bottom:7px;">
+                  🤖 Personal AI Agent — Shatadal Personal Assistant <span style="font-size:10.5px;color:#64748b;font-weight:400;">(Self-Initiated)</span>
+                </div>
+                <div style="font-size:12px;line-height:1.75;color:#94a3b8;">
+                  &bull;&nbsp;Designed and deployed a personal conversational AI agent available at
+                  <a href="https://shatadalpersonalassistent.vercel.app" style="color:#f0abfc;">shatadalpersonalassistent.vercel.app</a>
+                  that answers questions about my background, skills, and experience.<br/>
+                  &bull;&nbsp;Built end-to-end as a light full-stack project, handling both the front-end interface and the backend/agent logic. Used Playwright for background tasks.<br/>
+                  &bull;&nbsp;Applied AI-assisted development practices to design, build, and deploy independently.
+                </div>
+                <div style="margin-top:8px;">
+                  ${tag('Next.js', '#38bdf8')}${tag('AI Agent', '#fb923c')}${tag('Full-Stack', '#34d399')}${tag('Vercel')}
+                </div>
+              </div>
+
+              <!-- Sub-project 6 -->
+              <div style="margin-top:10px;padding:12px 14px;background-color:#0f172a;border:1px solid #334155;border-radius:8px;">
+                <div style="font-size:12.5px;font-weight:700;color:#38bdf8;margin-bottom:7px;">
                   💬 CSA Media Solutions — Customer Support Chatbot Agent <span style="font-size:10.5px;color:#64748b;font-weight:400;">(Independent Project)</span>
                 </div>
                 <div style="font-size:12px;line-height:1.75;color:#94a3b8;">
@@ -279,7 +361,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           </tr>
         </table>
 
-        <!-- ── JOB 2: Ebrotech ── -->
+        <!-- ── JOB 3: Ebrotech ── -->
         <table border="0" cellpadding="0" cellspacing="0" width="100%"
                style="background-color:#1e293b;border:1.5px solid #334155;border-radius:12px;margin-bottom:14px;">
           <tr>
@@ -329,7 +411,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           </tr>
         </table>
 
-        <!-- ── JOB 3: Brenolabs Full-Time ── -->
+        <!-- ── JOB 4: Brenolabs Full-Time ── -->
         <table border="0" cellpadding="0" cellspacing="0" width="100%"
                style="background-color:#1e293b;border:1.5px solid #334155;border-radius:12px;margin-bottom:14px;">
           <tr>
@@ -354,7 +436,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           </tr>
         </table>
 
-        <!-- ── JOB 4: Brenolabs Intern ── -->
+        <!-- ── JOB 5: Brenolabs Intern ── -->
         <table border="0" cellpadding="0" cellspacing="0" width="100%"
                style="background-color:#1e293b;border:1.5px solid #334155;border-radius:12px;margin-bottom:6px;">
           <tr>
@@ -394,7 +476,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
             <td width="4%"></td>
             <td width="48%" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;vertical-align:top;">
               <div style="font-size:10px;font-weight:800;color:#a78bfa;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Back-End</div>
-              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Node.js &bull; Express.js &bull; EJS &bull; REST API Design &amp; Integration</div>
+              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Node.js &bull; Express.js &bull; Fastify &bull; EJS &bull; REST API Design &amp; Integration</div>
             </td>
           </tr>
           <tr><td colspan="3" style="height:8px;"></td></tr>
@@ -402,9 +484,9 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           <!-- Row 2 -->
           <tr>
             <td colspan="3" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;">
-              <div style="font-size:10px;font-weight:800;color:#fb923c;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">AI Agents &amp; Tooling</div>
+              <div style="font-size:10px;font-weight:800;color:#fb923c;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">AI Agents &amp; Automation</div>
               <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">
-                Designing &amp; deploying <strong style="color:#e2e8f0;">autonomous AI agents</strong> (browser-automation job-apply agent, conversational assistant, business chatbot);
+                Designing &amp; deploying <strong style="color:#e2e8f0;">autonomous AI agents</strong> (browser-automation job-apply agent, WhatsApp lead-outreach &amp; auto-reply agent, conversational assistant, business chatbot);
                 live demo:&nbsp;<a href="https://shatadalpersonalassistent.vercel.app" style="color:#f0abfc;">shatadalpersonalassistent.vercel.app</a>
               </div>
             </td>
@@ -415,7 +497,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           <tr>
             <td width="48%" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;vertical-align:top;">
               <div style="font-size:10px;font-weight:800;color:#34d399;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Database</div>
-              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">MongoDB &bull; Mongoose</div>
+              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">MongoDB &bull; Mongoose &bull; Redis</div>
             </td>
             <td width="4%"></td>
             <td width="48%" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;vertical-align:top;">
@@ -433,8 +515,8 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
             </td>
             <td width="4%"></td>
             <td width="48%" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;vertical-align:top;">
-              <div style="font-size:10px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Payment Gateways</div>
-              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Razorpay &bull; Cashfree &bull; Instamojo</div>
+              <div style="font-size:10px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Payment Gateways &amp; Queues</div>
+              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Razorpay &bull; Cashfree &bull; Instamojo &bull; RabbitMQ</div>
             </td>
           </tr>
           <tr><td colspan="3" style="height:8px;"></td></tr>
@@ -442,8 +524,8 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           <!-- Row 5 -->
           <tr>
             <td width="48%" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;vertical-align:top;">
-              <div style="font-size:10px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Tools &amp; Workflow</div>
-              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Git/GitHub &bull; VS Code &bull; Figma &bull; Performance Optimisation &bull; Agile / Scrum</div>
+              <div style="font-size:10px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Messaging &amp; Infrastructure</div>
+              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Meta WhatsApp Business API &bull; Cloudflare Workers &bull; Playwright</div>
             </td>
             <td width="4%"></td>
             <td width="48%" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;vertical-align:top;">
@@ -453,11 +535,11 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           </tr>
           <tr><td colspan="3" style="height:8px;"></td></tr>
 
-          <!-- Row 6 — Soft Skills -->
+          <!-- Row 6 — Soft Skills & Leadership -->
           <tr>
             <td colspan="3" style="background-color:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 15px;">
-              <div style="font-size:10px;font-weight:800;color:#e2e8f0;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Soft Skills</div>
-              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Front-End Leadership &bull; Cross-functional Collaboration &bull; Clean Code Practices</div>
+              <div style="font-size:10px;font-weight:800;color:#e2e8f0;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Leadership &amp; Soft Skills</div>
+              <div style="font-size:12.5px;color:#cbd5e1;line-height:1.7;">Technical &amp; Front-End Leadership &bull; Project Planning &bull; Task Allocation &bull; Cross-functional Collaboration &bull; Clean Code Practices</div>
             </td>
           </tr>
 
@@ -477,7 +559,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:4px;font-size:12.5px;color:#94a3b8;">
-                    Maulana Abul Kalam Azad University of Technology (MAKAUT), West Bengal
+                    Maulana Abul Kalam Azad University of Technology (MAKAUT)
                   </td>
                 </tr>
                 <tr>
@@ -520,7 +602,7 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
           <tr>
             <td style="font-size:11.5px;color:#475569;line-height:1.6;">
-              <strong style="color:#64748b;">Shatadal Sundar Sinha</strong> &nbsp;&bull;&nbsp; Senior Front-End Developer<br/>
+              <strong style="color:#64748b;">Shatadal Sundar Sinha</strong> &nbsp;&bull;&nbsp; Technical Team Lead<br/>
               Kolkata, West Bengal, India &nbsp;&bull;&nbsp;
               <a href="mailto:shatadal17@gmail.com" style="color:#6366f1;">shatadal17@gmail.com</a>
               &nbsp;&bull;&nbsp; <span style="white-space:nowrap;">+91 70636 44658</span> &nbsp;/&nbsp; <span style="white-space:nowrap;">+91 93824 68250</span>

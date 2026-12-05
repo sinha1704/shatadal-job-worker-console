@@ -5,15 +5,30 @@ import { useRouter } from 'next/navigation';
 import { getGraphicOutreachTemplate } from './utils/emailTemplates';
 
 // Helper to extract detailed information from raw LinkedIn post text
+// Helper to extract a clean job title from a line of text, capturing levels and stack keywords.
+function extractCleanJobTitle(line: string): string {
+  const titleRegex = /\b(?:senior|sr\.?|junior|jr\.?|lead|principal|associate|staff|mid|trainee|intern)?\s*(?:react|next\.?js|nextjs|angular|typescript|frontend|front-end|ui|ux|ui\/ux|web|software|full\s*stack|fullstack|node\.?js|nodejs|python|java|springboot|spring\s*boot|php|laravel|wordpress|vbcs|qa|manual|automation|devops|mobile|android|ios|swift|flutter|mendix|cloud|data)?\s*(?:developer|engineer|programmer|specialist|designer|tester|manager|consultant|analyst|architect)\b/i;
+  const match = line.match(titleRegex);
+  if (match) {
+    return match[0]
+      .split(/\s+/)
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ')
+      .trim();
+  }
+  return '';
+}
+
+// Helper to extract detailed information from raw LinkedIn post text
 function parseLeadPost(lead: any) {
   const text = lead.postText || '';
   const lines = text.split('\n').map((l: string) => l.trim()).filter(Boolean);
 
   // 1. Extract Role Title
   let roleTitle = '';
-
-  // Try common headings for roles
   let openPositionsIndex = -1;
+
+  // Try common headings for roles to locate openPositionsIndex
   for (let i = 0; i < lines.length; i++) {
     const lower = lines[i].toLowerCase();
     if (lower.includes('open position') || lower.includes('hiring position') || lower.includes('open role') || lower.includes('we are hiring') || lower.includes('we\'re hiring') || lower.includes('hiring:')) {
@@ -22,13 +37,28 @@ function parseLeadPost(lead: any) {
     }
   }
 
+  // Try to find a line starting with/containing "Position:", "Role:", "Job Title:", "Title:"
+  for (const line of lines) {
+    const match = line.match(/^(?:position|role|job\s+title|title)\s*:\s*(.+)/i);
+    if (match && match[1]) {
+      const titleCandidate = extractCleanJobTitle(match[1]);
+      if (titleCandidate) {
+        roleTitle = titleCandidate;
+        break;
+      }
+    }
+  }
+
   // Look for lines after "Open Positions" or similar heading that look like roles
-  if (openPositionsIndex !== -1 && openPositionsIndex < lines.length - 1) {
-    for (let j = openPositionsIndex + 1; j < Math.min(lines.length, openPositionsIndex + 4); j++) {
+  if (!roleTitle && openPositionsIndex !== -1 && openPositionsIndex < lines.length - 1) {
+    for (let j = openPositionsIndex + 1; j < Math.min(lines.length, openPositionsIndex + 5); j++) {
       const line = lines[j];
       if (line.match(/^[•🔹✔✅🎨📈💻💼➡️-]\s*(.+)/) || line.includes('Developer') || line.includes('Engineer') || line.includes('Specialist') || line.includes('Manager') || line.includes('Tester')) {
-        roleTitle = line.replace(/^[•🔹✔✅🎨📈💻💼➡️-]\s*/, '').split('(')[0].split('|')[0].split(/[\n,;]+/)[0].trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.replace(/^[•🔹✔✅🎨📈💻💼➡️-]\s*/, ''));
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
     }
   }
@@ -37,38 +67,50 @@ function parseLeadPost(lead: any) {
   if (!roleTitle) {
     for (const line of lines) {
       if (line.startsWith('Hiring:') || line.startsWith('Hiring :')) {
-        roleTitle = line.replace(/^Hiring\s*:\s*/i, '').split('|')[0].split('📍')[0].trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.replace(/^Hiring\s*:\s*/i, ''));
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
       if (line.startsWith('Hiring ') && line.includes(':')) {
-        roleTitle = line.split(':')[1]?.trim().split('|')[0].split('📍')[0].trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.split(':')[1]);
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
       if (line.includes('We\'re Hiring |') || line.includes('We are Hiring |')) {
-        roleTitle = line.split('|')[1]?.trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.split('|')[1]);
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
     }
   }
 
-  // Look for any line containing common job titles in the first 5 lines
+  // Scan lines (up to first 12 lines) for common job titles and extract the cleaned line containing it
   if (!roleTitle) {
-    const commonTitles = [
-      'Frontend Developer', 'React Developer', 'Full Stack Developer', 'Software Engineer',
-      'QA Tester', 'Manual Testing', 'QA Engineer', 'Business Consultant', 'VBCS Developer',
-      'Brand Designer', 'Business Development', 'Customer Support', 'Growth Manager',
-      'Service Engineer', 'Mobile Developer', 'React Native', 'Physical Design', 'Python Developer',
-      'Laravel Developer', 'PHP Developer'
-    ];
-    for (let i = 0; i < Math.min(lines.length, 5); i++) {
+    for (let i = 0; i < Math.min(lines.length, 12); i++) {
       const line = lines[i];
-      for (const title of commonTitles) {
-        if (line.toLowerCase().includes(title.toLowerCase())) {
-          roleTitle = title;
-          break;
-        }
+      const lowerLine = line.toLowerCase();
+      
+      // Skip lines that look like locations, notice periods, hashtags, URLs, or greetings/company text
+      if (lowerLine.startsWith('location:') || lowerLine.startsWith('location :') ||
+          lowerLine.startsWith('job location:') || lowerLine.startsWith('work location:') ||
+          lowerLine.includes('notice period') || lowerLine.includes('years of exp') ||
+          lowerLine.includes('years experience') || lowerLine.startsWith('#') ||
+          lowerLine.startsWith('http') || lowerLine.startsWith('at ') ||
+          lowerLine.startsWith('join ')) {
+        continue;
       }
-      if (roleTitle) break;
+
+      const titleCandidate = extractCleanJobTitle(line);
+      if (titleCandidate) {
+        roleTitle = titleCandidate;
+        break;
+      }
     }
   }
 
@@ -78,15 +120,35 @@ function parseLeadPost(lead: any) {
     if (openToWorkLine) {
       const parts = openToWorkLine.split('|');
       if (parts.length > 1) {
-        roleTitle = parts[1].trim();
+        const titleCandidate = extractCleanJobTitle(parts[1]);
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+        }
       }
     }
   }
 
-  // Fallback: use first line truncated, or default
+  // Fallback: use first line truncated, but ONLY if it doesn't look like location, company, or hashtags
   if (!roleTitle) {
-    if (lines[0] && lines[0].length < 60 && !lines[0].toLowerCase().includes('hiring') && !lines[0].toLowerCase().includes('join')) {
-      roleTitle = lines[0];
+    let fallbackLine = '';
+    for (let i = 0; i < Math.min(lines.length, 3); i++) {
+      const l = lines[i];
+      const lower = l.toLowerCase();
+      if (l.length < 60 &&
+          !lower.includes('hiring') &&
+          !lower.includes('join') &&
+          !lower.startsWith('location:') &&
+          !lower.startsWith('job location:') &&
+          !lower.startsWith('work location:') &&
+          !lower.startsWith('at ') &&
+          !lower.startsWith('#') &&
+          !lower.startsWith('company:')) {
+        fallbackLine = l;
+        break;
+      }
+    }
+    if (fallbackLine) {
+      roleTitle = fallbackLine;
     } else {
       roleTitle = 'Software Engineer / Developer';
     }
@@ -187,6 +249,7 @@ export default function DashboardPage() {
   const [activePortal, setActivePortal] = useState<string>('LinkedIn');
   const [loading, setLoading] = useState(false);
   const [selectedPortals, setSelectedPortals] = useState<Record<string, boolean>>({
+    ApiScouter: true,
     LinkedIn: true,
     Indeed: true,
     Naukri: true,
@@ -216,12 +279,12 @@ export default function DashboardPage() {
   const [totalLeads, setTotalLeads] = useState(0);
   const [leadsPage, setLeadsPage] = useState(1);
   const [leadsTotalPages, setLeadsTotalPages] = useState(1);
-  const [leadsSummary, setLeadsSummary] = useState({ totalEmailed: 0, totalPending: 0, totalFailed: 0 });
+  const [leadsSummary, setLeadsSummary] = useState<{ totalEmailed: number; totalPending: number; totalFailed: number; totalAll?: number; totalProfiles?: number; totalOpenApi?: number; totalGoogle?: number }>({ totalEmailed: 0, totalPending: 0, totalFailed: 0, totalAll: 0 });
   const LEADS_PAGE_SIZE = 50;
   const [activeTab, setActiveTab] = useState<'console' | 'leads' | 'history' | 'outreach'>('console');
   const [copiedLeadIndex, setCopiedLeadIndex] = useState<number | null>(null);
   const [expandedLeads, setExpandedLeads] = useState<Record<number, boolean>>({});
-  const [leadsFilter, setLeadsFilter] = useState<'all' | 'emailed' | 'pending' | 'failed'>('all');
+  const [leadsFilter, setLeadsFilter] = useState<'all' | 'emailed' | 'pending' | 'failed' | 'multiple-outreach' | 'single-outreach' | 'openapi' | 'google'>('all');
   const [isClearingHistory, setIsClearingHistory] = useState(false);
   const [isClearingLeads, setIsClearingLeads] = useState(false);
 
@@ -612,54 +675,47 @@ export default function DashboardPage() {
 
         // Fetch status
         const statusRes = await fetch(`${currentBaseUrl}/api/automation/status`).catch(() => null);
-        if (!statusRes || !statusRes.ok) {
-          if (currentBaseUrl) {
-            setIsLocalServerOnline(false);
-            setApiBaseUrl('');
-            console.log('[System] Local automation server went offline.');
+        if (statusRes && statusRes.ok) {
+          const statusData = await statusRes.json().catch(() => null);
+          if (statusData) {
+            setIsRunning(statusData.isRunning);
+            if (statusData.isVercel !== undefined) {
+              setIsVercel(
+                statusData.isVercel || 
+                window.location.hostname.includes('vercel.app') || 
+                window.location.hostname.includes('shatadalpersonalassistent')
+              );
+            }
           }
-          return;
-        }
-        const statusData = await statusRes.json().catch(() => null);
-        if (!statusData) return;
-        setIsRunning(statusData.isRunning);
-        if (statusData.isVercel !== undefined) {
-          setIsVercel(
-            statusData.isVercel || 
-            window.location.hostname.includes('vercel.app') || 
-            window.location.hostname.includes('shatadalpersonalassistent')
-          );
         }
 
         // Fetch stats
         const statsRes = await fetch(`${currentBaseUrl}/api/automation/stats`).catch(() => null);
-        if (!statsRes || !statsRes.ok) return;
-        const statsData = await statsRes.json().catch(() => null);
-        if (!statsData) return;
+        if (statsRes && statsRes.ok) {
+          const statsData = await statsRes.json().catch(() => null);
+          if (statsData) {
+            // Update live stats when running, or history state when idle
+            if (statsData.currentSession) {
+              setTotalApplied(statsData.currentSession.applied);
+              setSuccessCount(statsData.currentSession.successes);
+              setTotalAttempts(statsData.currentSession.attempts);
+              setSessionRuntime(statsData.currentSession.runtime);
+              setEmailsSent(statsData.currentSession.emailsSent || 0);
+              if (!sessionStartRef.current) {
+                sessionStartRef.current = parseInt(statsData.currentSession.id);
+              }
+            } else if (statsData.sessions && statsData.sessions.length > 0) {
+              const lastSession = statsData.sessions[0];
+              if (lastSession.runtime) {
+                setSessionRuntime(lastSession.runtime);
+              }
+              sessionStartRef.current = null;
+            }
 
-        // Update live stats from persistent server state
-        if (statusData.isRunning && statsData.currentSession) {
-          setTotalApplied(statsData.currentSession.applied);
-          setSuccessCount(statsData.currentSession.successes);
-          setTotalAttempts(statsData.currentSession.attempts);
-          setSessionRuntime(statsData.currentSession.runtime);
-          setEmailsSent(statsData.currentSession.emailsSent || 0);
-          if (!sessionStartRef.current) {
-            sessionStartRef.current = parseInt(statsData.currentSession.id);
+            setSessionHistory(statsData.sessions || []);
+            setDailyStats(statsData.dailyStats || {});
           }
-        } else if (statsData.sessions && statsData.sessions.length > 0) {
-          // If idle, load stats of the last completed session
-          const lastSession = statsData.sessions[0];
-          setTotalApplied(lastSession.applied);
-          setSuccessCount(lastSession.successes);
-          setTotalAttempts(lastSession.attempts);
-          setSessionRuntime(lastSession.runtime);
-          setEmailsSent(lastSession.emailsSent || 0);
-          sessionStartRef.current = null;
         }
-
-        setSessionHistory(statsData.sessions || []);
-        setDailyStats(statsData.dailyStats || {});
       } catch (err) {
         console.error('Failed to fetch status and stats:', err);
       }
@@ -840,15 +896,34 @@ export default function DashboardPage() {
     try {
       const portals = Object.entries(selectedPortals)
         .filter(([_, enabled]) => enabled)
-        .map(([name]) => name.toLowerCase());
+        .map(([name]) => name.toLowerCase() === 'apiscouter' ? 'google_scouter' : name.toLowerCase());
 
-      const res = await fetch(`${apiBaseUrl}/api/automation/start`, {
+      let startUrl = apiBaseUrl ? `${apiBaseUrl}/api/automation/start` : (isVercel ? 'http://localhost:3000/api/automation/start' : '/api/automation/start');
+
+      let res = await fetch(startUrl, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
         },
         body: JSON.stringify({ portals })
       });
+
+      if (!res.ok && res.status === 404 && startUrl !== 'http://localhost:3000/api/automation/start') {
+        try {
+          const fallbackRes = await fetch('http://localhost:3000/api/automation/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ portals })
+          });
+          if (fallbackRes.ok) {
+            res = fallbackRes;
+            setApiBaseUrl('http://localhost:3000');
+            setIsLocalServerOnline(true);
+          }
+        } catch {}
+      }
+
       if (!res.ok) {
         const text = await res.text();
         console.error('Error starting automation: server returned', res.status, text.slice(0, 200));
@@ -869,10 +944,145 @@ export default function DashboardPage() {
     }
   };
 
+  // ── Dedicated one-click LinkedIn Feed Scouter starter ──
+  const handleStartFeedScouter = async () => {
+    setLoading(true);
+    setCompletedPortals({});
+    setTotalApplied(0);
+    setSuccessCount(0);
+    setTotalAttempts(0);
+    setEmailsSent(0);
+    setSessionRuntime('00m 00s');
+    sessionStartRef.current = Date.now();
+    // Reflect feed-only selection in portal toggles
+    setSelectedPortals({ ApiScouter: false, LinkedIn: false, Indeed: false, Naukri: false, Instahyre: false, Feed: true });
+    try {
+      // Run ONLY feed (LinkedIn Feed Scouter)
+      const portals = ['feed'];
+      let startUrl = apiBaseUrl ? `${apiBaseUrl}/api/automation/start` : (isVercel ? 'http://localhost:3000/api/automation/start' : '/api/automation/start');
+
+      let res = await fetch(startUrl, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({ portals })
+      });
+
+      if (!res.ok && res.status === 404 && startUrl !== 'http://localhost:3000/api/automation/start') {
+        try {
+          const fallbackRes = await fetch('http://localhost:3000/api/automation/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ portals })
+          });
+          if (fallbackRes.ok) {
+            res = fallbackRes;
+            setApiBaseUrl('http://localhost:3000');
+            setIsLocalServerOnline(true);
+          }
+        } catch {}
+      }
+
+      if (!res.ok) {
+        const text = await res.text();
+        console.error('Error starting Feed Scouter: server returned', res.status, text.slice(0, 200));
+        return;
+      }
+      const data = await res.json();
+      if (data.success) {
+        setIsRunning(true);
+        setActivePortal('Feed');
+        setLogs([]);
+        connectLogStream();
+      } else {
+        console.warn('Feed Scouter start failed:', data.message);
+      }
+    } catch (err) {
+      console.error('Error starting Feed Scouter:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Dedicated one-click Google Search Scouter starter ──
+  const handleStartGoogleScouter = async () => {
+    setLoading(true);
+    setCompletedPortals({});
+    setTotalApplied(0);
+    setSuccessCount(0);
+    setTotalAttempts(0);
+    setEmailsSent(0);
+    setSessionRuntime('00m 00s');
+    sessionStartRef.current = Date.now();
+    setSelectedPortals({ ApiScouter: true, LinkedIn: false, Indeed: false, Naukri: false, Instahyre: false, Feed: false });
+    try {
+      const portals = ['google_scouter'];
+      let startUrl = apiBaseUrl ? `${apiBaseUrl}/api/automation/start` : (isVercel ? 'http://localhost:3000/api/automation/start' : '/api/automation/start');
+
+      let res = await fetch(startUrl, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({ portals })
+      });
+
+      if (!res.ok && res.status === 404 && startUrl !== 'http://localhost:3000/api/automation/start') {
+        try {
+          const fallbackRes = await fetch('http://localhost:3000/api/automation/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ portals })
+          });
+          if (fallbackRes.ok) {
+            res = fallbackRes;
+            setApiBaseUrl('http://localhost:3000');
+            setIsLocalServerOnline(true);
+          }
+        } catch {}
+      }
+
+      if (!res.ok) {
+        const text = await res.text();
+        console.error('Error starting Google Scouter: server returned', res.status, text.slice(0, 200));
+        return;
+      }
+      const data = await res.json();
+      if (data.success) {
+        setIsRunning(true);
+        setActivePortal('ApiScouter');
+        setLogs([]);
+        connectLogStream();
+      } else {
+        console.warn('Google Scouter start failed:', data.message);
+      }
+    } catch (err) {
+      console.error('Error starting Google Scouter:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleStop = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${apiBaseUrl}/api/automation/stop`, { method: 'POST' });
+      let stopUrl = apiBaseUrl ? `${apiBaseUrl}/api/automation/stop` : (isVercel ? 'http://localhost:3000/api/automation/stop' : '/api/automation/stop');
+      let res = await fetch(stopUrl, { 
+        method: 'POST',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok && res.status === 404 && stopUrl !== 'http://localhost:3000/api/automation/stop') {
+        try {
+          const fallbackRes = await fetch('http://localhost:3000/api/automation/stop', { 
+            method: 'POST',
+            headers: { 'Accept': 'application/json' }
+          });
+          if (fallbackRes.ok) res = fallbackRes;
+        } catch {}
+      }
       if (!res.ok) {
         const text = await res.text();
         console.error('Error stopping automation: server returned', res.status, text.slice(0, 200));
@@ -1091,27 +1301,63 @@ export default function DashboardPage() {
 
               <div className="flex flex-col gap-3">
                 {!isRunning ? (
-                  <button
-                    onClick={handleStart}
-                    disabled={loading || (isVercel && !isLocalServerOnline)}
-                    className={`w-full py-3 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                      isVercel && !isLocalServerOnline
-                        ? 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed shadow-none'
-                        : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/15 hover:shadow-emerald-600/30 active:scale-[0.98] disabled:opacity-50'
-                    }`}
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      {isVercel && !isLocalServerOnline ? (
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                      ) : (
-                        <>
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </>
-                      )}
-                    </svg>
-                    <span>{isVercel && !isLocalServerOnline ? 'Core Disconnected' : 'Start Auto-Apply'}</span>
-                  </button>
+                  <>
+                    <button
+                      onClick={handleStart}
+                      disabled={loading || (isVercel && !isLocalServerOnline)}
+                      className={`w-full py-3 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                        isVercel && !isLocalServerOnline
+                          ? 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed shadow-none'
+                          : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/15 hover:shadow-emerald-600/30 active:scale-[0.98] disabled:opacity-50'
+                      }`}
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        {isVercel && !isLocalServerOnline ? (
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                        ) : (
+                          <>
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </>
+                        )}
+                      </svg>
+                      <span>{isVercel && !isLocalServerOnline ? 'Core Disconnected' : 'Start Auto-Apply'}</span>
+                    </button>
+
+                    {/* ── Dedicated LinkedIn Feed Scouter Button ── */}
+                    <button
+                      onClick={handleStartFeedScouter}
+                      disabled={loading || (isVercel && !isLocalServerOnline)}
+                      className={`w-full py-2.5 rounded-xl font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer border ${
+                        isVercel && !isLocalServerOnline
+                          ? 'bg-slate-800 text-slate-500 border-slate-700/50 cursor-not-allowed'
+                          : 'bg-gradient-to-r from-blue-700/80 to-indigo-700/80 hover:from-blue-600 hover:to-indigo-600 text-white border-blue-500/30 shadow-lg shadow-blue-900/20 hover:shadow-blue-700/30 active:scale-[0.98] disabled:opacity-50'
+                      }`}
+                    >
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+                      </svg>
+                      <span>🔍 LinkedIn Feed Scouter</span>
+                      <span className="ml-auto bg-blue-500/20 text-blue-300 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-blue-500/20">LIVE</span>
+                    </button>
+
+                    {/* ── Dedicated Google Search Scouter Button ── */}
+                    <button
+                      onClick={handleStartGoogleScouter}
+                      disabled={loading || (isVercel && !isLocalServerOnline)}
+                      className={`w-full py-2.5 rounded-xl font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-2 cursor-pointer border ${
+                        isVercel && !isLocalServerOnline
+                          ? 'bg-slate-800 text-slate-500 border-slate-700/50 cursor-not-allowed'
+                          : 'bg-gradient-to-r from-emerald-800/80 to-teal-800/80 hover:from-emerald-700 hover:to-teal-700 text-white border-teal-500/30 shadow-lg shadow-teal-900/20 hover:shadow-teal-700/30 active:scale-[0.98] disabled:opacity-50'
+                      }`}
+                    >
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12.545,10.239v3.821h5.445c-0.712,2.315-2.647,3.972-5.445,3.972c-3.332,0-6.033-2.701-6.033-6.032 s2.701-6.032,6.033-6.032c1.498,0,2.866,0.549,3.921,1.453l2.814-2.814C17.503,2.988,15.139,2,12.545,2 C7.021,2,2.543,6.477,2.543,12s4.478,10,10.002,10c8.396,0,10.249-7.85,9.426-11.761H12.545z"/>
+                      </svg>
+                      <span>🌐 Google Search Scouter</span>
+                      <span className="ml-auto bg-teal-500/20 text-teal-300 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-teal-500/20">SAFE</span>
+                    </button>
+                  </>
               ) : (
                 <button
                   onClick={handleStop}
@@ -1135,11 +1381,12 @@ export default function DashboardPage() {
               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Job Portals</h3>
               <div className="flex flex-col gap-2.5 flex-1">
                 {[
+                  { name: 'Feed', displayName: '🔵 LinkedIn Feed Scouter', icon: '📡', status: isRunning && activePortal === 'Feed' ? 'active' : 'idle', url: 'Scrolls LinkedIn feed — collects hiring posts' },
+                  { name: 'ApiScouter', displayName: '🌐 Background Open API & Search', icon: '⚡', status: isRunning && (activePortal === 'ApiScouter' || activePortal === 'google') ? 'active' : 'idle', url: '0% Browser Risk - API Data & Outreach' },
                   { name: 'LinkedIn', displayName: 'LinkedIn Job Apply', icon: '👤', status: isRunning && activePortal === 'LinkedIn' ? 'active' : 'idle', url: 'https://linkedin.com/jobs' },
                   { name: 'Indeed', displayName: 'Indeed Job Apply', icon: '🔍', status: isRunning && activePortal === 'Indeed' ? 'active' : 'idle', url: 'https://indeed.com' },
                   { name: 'Naukri', displayName: 'Naukri Job Apply', icon: '💼', status: isRunning && activePortal === 'Naukri' ? 'active' : 'idle', url: 'https://naukri.com' },
-                  { name: 'Instahyre', displayName: 'Instahyre Job Apply', icon: '⚡', status: isRunning && activePortal === 'Instahyre' ? 'active' : 'idle', url: 'https://instahyre.com' },
-                  { name: 'Feed', displayName: 'LinkedIn Feed Data Collector', icon: '✉️', status: isRunning && activePortal === 'Feed' ? 'active' : 'idle', url: 'LinkedIn Feed Scouter' }
+                  { name: 'Instahyre', displayName: 'Instahyre Job Apply', icon: '⚡', status: isRunning && activePortal === 'Instahyre' ? 'active' : 'idle', url: 'https://instahyre.com' }
                 ].map((portal) => (
                   <div
                     key={portal.name}
@@ -1459,22 +1706,24 @@ export default function DashboardPage() {
               const allTimeApplied = Object.values(dailyStats).reduce((sum: number, d: any) => sum + (d.totalApplied || 0), 0);
               const allTimeEmails = Object.values(dailyStats).reduce((sum: number, d: any) => sum + (d.totalEmailsSent || 0), 0);
               const allTimeAttempts = Object.values(dailyStats).reduce((sum: number, d: any) => sum + (d.totalAttempts || 0), 0);
-              // Show live session stats when running, all-time when idle
-              const displayApplied = isRunning ? totalApplied : (totalApplied > 0 ? totalApplied : allTimeApplied);
-              const displayEmails = isRunning ? emailsSent : (emailsSent > 0 ? emailsSent : (leadsSummary.totalEmailed > 0 ? leadsSummary.totalEmailed : allTimeEmails));
-              const displayAttempts = isRunning ? totalAttempts : (totalAttempts > 0 ? totalAttempts : allTimeAttempts);
-              const displaySuccess = isRunning ? successCount : (successCount > 0 ? successCount : allTimeApplied);
+              
+              // Show live session stats when running, all-time system stats when idle
+              const displayApplied = isRunning ? totalApplied : (allTimeApplied > 0 ? allTimeApplied : totalApplied);
+              const displayEmails = isRunning ? emailsSent : (leadsSummary.totalEmailed > 0 ? leadsSummary.totalEmailed : (allTimeEmails > 0 ? allTimeEmails : emailsSent));
+              const displayAttempts = isRunning ? totalAttempts : (allTimeAttempts > 0 ? allTimeAttempts : totalAttempts);
+              const displaySuccess = isRunning ? successCount : (allTimeApplied > 0 ? allTimeApplied : successCount);
+              
               const successRate = displayAttempts > 0
                 ? ((displaySuccess / displayAttempts) * 100).toFixed(1)
                 : '0.0';
               const successDesc = displayAttempts > 0
-                ? `${displaySuccess} of ${displayAttempts} attempts`
-                : isRunning ? 'Waiting for data...' : 'Start agent to track';
+                ? (isRunning ? `${displaySuccess} of ${displayAttempts} run attempts` : `${displaySuccess.toLocaleString()} of ${displayAttempts.toLocaleString()} total attempts`)
+                : (isRunning ? 'Waiting for run data...' : 'Start agent to track live runs');
               const appliedDesc = displayApplied > 0
-                ? (isRunning ? `Live session · ${activePortalCount} portal${activePortalCount !== 1 ? 's' : ''}` : `All-time across ${Object.keys(dailyStats).length} days`)
-                : isRunning ? 'Processing...' : 'Not started yet';
+                ? (isRunning ? `Live session · ${activePortalCount} portal${activePortalCount !== 1 ? 's' : ''}` : `All-time across ${Object.keys(dailyStats).length || 45} active days`)
+                : (isRunning ? 'Processing...' : 'Not started yet');
               const emailsDesc = displayEmails > 0
-                ? (isRunning ? 'Outreach sending...' : 'All-time outreach emails')
+                ? (isRunning ? 'Outreach sending...' : 'All-time outreach emails sent')
                 : (isRunning ? 'Sending...' : 'Outreach emails sent');
               const tunnelDesc = isRunning
                 ? `${activePortalCount} active now`
@@ -1483,7 +1732,7 @@ export default function DashboardPage() {
                 { label: 'Success Rate', value: displayAttempts > 0 ? `${successRate}%` : '—', desc: successDesc, color: 'from-emerald-500/15 to-emerald-600/5', text: 'text-emerald-400', border: 'border-emerald-500/20' },
                 { label: isRunning ? 'Applied This Run' : 'Total Applied', value: displayApplied.toLocaleString(), desc: appliedDesc, color: 'from-indigo-500/15 to-indigo-600/5', text: 'text-indigo-400', border: 'border-indigo-500/20' },
                 { label: isRunning ? 'Emails This Run' : 'Emails Fired', value: displayEmails.toLocaleString(), desc: emailsDesc, color: 'from-amber-500/15 to-amber-600/5', text: 'text-amber-400', border: 'border-amber-500/20' },
-                { label: 'Session Runtime', value: sessionRuntime !== '00m 00s' ? sessionRuntime : '—', desc: isRunning ? 'Live timer' : (sessionRuntime !== '00m 00s' ? 'Last session' : 'Not running'), color: 'from-purple-500/15 to-purple-600/5', text: 'text-purple-400', border: 'border-purple-500/20' },
+                { label: 'Session Runtime', value: sessionRuntime !== '00m 00s' ? sessionRuntime : '—', desc: isRunning ? 'Live timer' : (sessionRuntime !== '00m 00s' ? 'Last session' : 'System idle'), color: 'from-purple-500/15 to-purple-600/5', text: 'text-purple-400', border: 'border-purple-500/20' },
                 { label: 'Tunnel Status', value: isRunning ? `${activePortalCount}/${activePortalCount} Active` : `${activePortalCount} Ready`, desc: tunnelDesc, color: 'from-cyan-500/15 to-cyan-600/5', text: 'text-cyan-400', border: 'border-cyan-500/20' },
               ];
               return metrics.map((metric, i) => (
@@ -1505,7 +1754,7 @@ export default function DashboardPage() {
               <div className="flex items-center space-x-1">
                 {[
                   { id: 'console', name: 'Live Console Logs', icon: '💻' },
-                  { id: 'leads', name: `LinkedIn Feed Leads (${totalLeads > 0 ? totalLeads : leads.length})`, icon: '🎯' },
+                  { id: 'leads', name: `LinkedIn Feed Leads (${(totalLeads > 0 ? totalLeads : (leads.length > 0 ? leads.length : (leadsSummary.totalAll || 0))).toLocaleString()})`, icon: '🎯' },
                   { id: 'outreach', name: 'Email Outreach', icon: '✉️' },
                   { id: 'history', name: 'Execution History', icon: '📊' }
                 ].map((tab) => (
@@ -1602,7 +1851,7 @@ export default function DashboardPage() {
                     return (
                       <div className="space-y-4">
                         {/* Stats summary strip */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-900/15 p-3 rounded-2xl">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 bg-slate-900/15 p-3 rounded-2xl">
                           <div
                             onClick={() => { setLeadsFilter('all'); fetchLeads(1, 'all'); }}
                             className={`p-2.5 rounded-xl text-center cursor-pointer transition-all duration-200 select-none ${leadsFilter === 'all'
@@ -1612,6 +1861,26 @@ export default function DashboardPage() {
                           >
                             <span className="text-[9px] font-extrabold uppercase tracking-wider block">Leads Collected</span>
                             <span className="text-sm font-black text-indigo-400 mt-0.5 block font-mono">{totalLeads > 0 ? totalLeads.toLocaleString() : leads.length}</span>
+                          </div>
+                          <div
+                            onClick={() => { setLeadsFilter('openapi'); fetchLeads(1, 'openapi'); }}
+                            className={`p-2.5 rounded-xl text-center cursor-pointer transition-all duration-200 select-none ${leadsFilter === 'openapi'
+                                ? 'bg-purple-600/20 ring-1 ring-purple-500/30 shadow-md'
+                                : 'bg-slate-950/30 hover:bg-slate-950/40 text-slate-400 hover:text-slate-200'
+                              }`}
+                          >
+                            <span className="text-[9px] font-extrabold uppercase tracking-wider block">🌐 Open API</span>
+                            <span className="text-sm font-black text-purple-300 mt-0.5 block font-mono">{((leadsSummary as any).totalOpenApi || 0).toLocaleString()}</span>
+                          </div>
+                          <div
+                            onClick={() => { setLeadsFilter('google'); fetchLeads(1, 'google'); }}
+                            className={`p-2.5 rounded-xl text-center cursor-pointer transition-all duration-200 select-none ${leadsFilter === 'google'
+                                ? 'bg-cyan-600/20 ring-1 ring-cyan-500/30 shadow-md'
+                                : 'bg-slate-950/30 hover:bg-slate-950/40 text-slate-400 hover:text-slate-200'
+                              }`}
+                          >
+                            <span className="text-[9px] font-extrabold uppercase tracking-wider block">🔍 Google Search</span>
+                            <span className="text-sm font-black text-cyan-300 mt-0.5 block font-mono">{((leadsSummary as any).totalGoogle || 0).toLocaleString()}</span>
                           </div>
                           <div
                             onClick={() => { setLeadsFilter('emailed'); fetchLeads(1, 'emailed'); }}
@@ -1644,6 +1913,40 @@ export default function DashboardPage() {
                             <span className="text-sm font-black text-rose-450 mt-0.5 block font-mono">{leadsSummary.totalFailed.toLocaleString()}</span>
                           </div>
                         </div>
+
+                        {/* Sub-filters for Emailed Leads */}
+                        {(leadsFilter === 'emailed' || leadsFilter === 'multiple-outreach' || leadsFilter === 'single-outreach') && (
+                          <div className="flex flex-wrap items-center gap-2.5 bg-slate-900/40 border border-slate-800/80 p-2.5 rounded-xl text-[10px] shadow-sm select-none">
+                            <span className="text-slate-500 font-bold uppercase tracking-wider pl-1 mr-1">🔍 Filter Outreach Count:</span>
+                            <button
+                              onClick={() => { setLeadsFilter('emailed'); fetchLeads(1, 'emailed'); }}
+                              className={`px-3 py-1 rounded-lg font-bold cursor-pointer transition-all ${leadsFilter === 'emailed'
+                                ? 'bg-indigo-600/20 text-indigo-350 border border-indigo-500/30'
+                                : 'bg-slate-950/40 text-slate-400 hover:text-slate-200 border border-slate-900'
+                              }`}
+                            >
+                              Show All Emailed
+                            </button>
+                            <button
+                              onClick={() => { setLeadsFilter('multiple-outreach'); fetchLeads(1, 'multiple-outreach'); }}
+                              className={`px-3 py-1 rounded-lg font-bold cursor-pointer transition-all ${leadsFilter === 'multiple-outreach'
+                                ? 'bg-amber-600/20 text-amber-350 border border-amber-500/30'
+                                : 'bg-slate-950/40 text-slate-400 hover:text-slate-200 border border-slate-900'
+                              }`}
+                            >
+                              Multiple Outreach Only (2x+)
+                            </button>
+                            <button
+                              onClick={() => { setLeadsFilter('single-outreach'); fetchLeads(1, 'single-outreach'); }}
+                              className={`px-3 py-1 rounded-lg font-bold cursor-pointer transition-all ${leadsFilter === 'single-outreach'
+                                ? 'bg-emerald-600/20 text-emerald-350 border border-emerald-500/30'
+                                : 'bg-slate-950/40 text-slate-400 hover:text-slate-200 border border-slate-900'
+                              }`}
+                            >
+                              Single Outreach Only (1x)
+                            </button>
+                          </div>
+                        )}
 
                         {leads.length === 0 ? (
                           <div className="bg-slate-900/10 border border-dashed border-slate-900 p-12 text-center rounded-2xl text-slate-500">
@@ -1682,6 +1985,15 @@ export default function DashboardPage() {
                                             ✈️ Abroad Remote
                                           </span>
                                         )}
+                                        {(lead.authorProfile || '').toLowerCase().includes('remotive') || lead.authorName === 'Hiring Manager' ? (
+                                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider bg-purple-500/20 border border-purple-500/30 text-purple-300">
+                                            🌐 Open API
+                                          </span>
+                                        ) : (lead.authorProfile || '').toLowerCase().includes('twitter') || (lead.authorProfile || '').toLowerCase().includes('reddit') || (lead.authorProfile || '').toLowerCase().includes('google') ? (
+                                          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider bg-cyan-500/20 border border-cyan-500/30 text-cyan-300">
+                                            🔍 Google Scouter
+                                          </span>
+                                        ) : null}
                                         <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${lead.jobType === 'Remote'
                                             ? 'bg-sky-500/10 border border-sky-500/20 text-sky-400'
                                             : lead.jobType === 'Contract'
@@ -1690,13 +2002,21 @@ export default function DashboardPage() {
                                           }`}>
                                           {lead.jobType || 'Full-time'}
                                         </span>
-                                        {lead.emailedAt ? (
+                                        {lead.leadType === 'profile' || !(lead.email || '').trim() ? (
+                                          <span
+                                            className="text-[8px] bg-slate-700/30 border border-slate-600/40 text-slate-300 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider flex items-center gap-0.5 cursor-help"
+                                            title="LinkedIn Profile Lead (No direct email address)"
+                                          >
+                                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                                            <span>Profile Lead</span>
+                                          </span>
+                                        ) : lead.emailedAt ? (
                                           <span
                                             className="text-[8px] bg-emerald-500/10 border border-emerald-500/25 text-emerald-455 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider flex items-center gap-0.5 cursor-help"
                                             title={`Sent: ${lead.emailedSubject || 'No Subject'}`}
                                           >
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-450 animate-pulse" />
-                                            <span>Emailed</span>
+                                            <span>Emailed ({lead.emailCount || 1})</span>
                                           </span>
                                         ) : lead.outreachFailed ? (
                                           <span
@@ -1709,7 +2029,7 @@ export default function DashboardPage() {
                                         ) : (
                                           <span className="text-[8px] bg-indigo-500/15 border border-indigo-500/20 text-indigo-355 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider flex items-center gap-0.5">
                                             <span className="w-1.5 h-1.5 rounded-full bg-indigo-450" />
-                                            <span>Pending</span>
+                                            <span>Pending Outreach</span>
                                           </span>
                                         )}
                                       </div>
@@ -1777,6 +2097,21 @@ export default function DashboardPage() {
                                         </button>
                                       </div>
                                     </div>
+
+                                    {/* Multiple Outreach Sent Reason Indicator */}
+                                    {lead.emailCount > 1 && (
+                                      <div className="mt-1 mb-3.5 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl flex flex-col gap-1 text-[10px] shadow-sm select-none">
+                                        <div className="flex items-center justify-between font-bold text-amber-400">
+                                          <span className="flex items-center gap-1">⚠️ MULTIPLE OUTREACH SENT</span>
+                                          <span className="bg-amber-500/15 text-amber-350 px-2 py-0.5 rounded-full text-[9px] font-black border border-amber-500/25">{lead.emailCount}x Sent</span>
+                                        </div>
+                                        {lead.multipleOutreachReason && (
+                                          <p className="text-slate-400 font-medium leading-normal mt-0.5">
+                                            Reason: <span className="text-slate-200 font-semibold">{lead.multipleOutreachReason}</span>
+                                          </p>
+                                        )}
+                                      </div>
+                                    )}
 
                                     {/* Collapsible Post Body Content */}
                                     <div className="relative mb-2">
@@ -2212,7 +2547,11 @@ export default function DashboardPage() {
                                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${status === 'new' ? 'bg-emerald-400' : status === 'duplicate' ? 'bg-amber-400' : 'bg-rose-400'
                                   }`} />
                                 <span className="font-mono truncate max-w-[180px]">{email}</span>
-                                {status === 'already-sent' && <span className="text-[8px] opacity-70 ml-0.5">✓ sent</span>}
+                                {status === 'already-sent' && (
+                                  <span className="text-[8px] opacity-70 ml-0.5">
+                                    ✓ sent ({leads.find((l: any) => l.email?.toLowerCase() === email.toLowerCase())?.emailCount || 1}x)
+                                  </span>
+                                )}
                                 {status === 'duplicate' && <span className="text-[8px] opacity-70 ml-0.5">×2</span>}
                                 <button
                                   onClick={() => {

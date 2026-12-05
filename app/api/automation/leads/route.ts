@@ -2,16 +2,28 @@ import { NextResponse } from 'next/server';
 import * as fs from 'fs';
 import * as path from 'path';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 const LEADS_FILE = path.join(process.cwd(), 'data', 'feed_leads.json');
+
+let cachedLeads: any[] = [];
+let lastMtimeMs = 0;
 
 function readLeads(): any[] {
   if (!fs.existsSync(LEADS_FILE)) return [];
   try {
+    const stat = fs.statSync(LEADS_FILE);
+    if (stat.mtimeMs === lastMtimeMs && cachedLeads.length > 0) {
+      return cachedLeads;
+    }
     const content = fs.readFileSync(LEADS_FILE, 'utf-8');
     const parsed = JSON.parse(content);
-    return Array.isArray(parsed) ? parsed : [];
+    cachedLeads = Array.isArray(parsed) ? parsed : [];
+    lastMtimeMs = stat.mtimeMs;
+    return cachedLeads;
   } catch {
-    return [];
+    return cachedLeads;
   }
 }
 
@@ -27,7 +39,21 @@ export async function GET(request: Request) {
     let totalEmailed = 0;
     let totalPending = 0;
     let totalFailed = 0;
+    let totalProfiles = 0;
+    let totalOpenApi = 0;
+    let totalGoogle = 0;
     for (const lead of leads) {
+      const profile = (lead.authorProfile || '').toLowerCase();
+      if (profile.includes('remotive') || lead.authorName === 'Hiring Manager') {
+        totalOpenApi++;
+      } else if (profile.includes('twitter') || profile.includes('reddit') || profile.includes('facebook') || profile.includes('google')) {
+        totalGoogle++;
+      }
+
+      if (lead.leadType === 'profile' || !(lead.email || '').trim()) {
+        totalProfiles++;
+        continue; // Skip profile leads in email outreach counts
+      }
       if (lead.outreachFailed) totalFailed++;
       else if (lead.emailedAt) totalEmailed++;
       else totalPending++;
@@ -36,9 +62,17 @@ export async function GET(request: Request) {
     // Apply status filter BEFORE pagination
     const reversed = leads.slice().reverse();
     const filtered = status === 'all' ? reversed
-      : status === 'emailed' ? reversed.filter((l: any) => !!l.emailedAt && !l.outreachFailed)
-      : status === 'pending' ? reversed.filter((l: any) => !l.emailedAt && !l.outreachFailed)
-      : status === 'failed'  ? reversed.filter((l: any) => !!l.outreachFailed)
+      : status === 'emailed' ? reversed.filter((l: any) => !!l.emailedAt && !l.outreachFailed && l.leadType !== 'profile')
+      : status === 'pending' ? reversed.filter((l: any) => !l.emailedAt && !l.outreachFailed && l.leadType !== 'profile' && !!l.email)
+      : status === 'failed'  ? reversed.filter((l: any) => !!l.outreachFailed && l.leadType !== 'profile')
+      : status === 'profile' ? reversed.filter((l: any) => l.leadType === 'profile' || !(l.email || '').trim())
+      : status === 'multiple-outreach' ? reversed.filter((l: any) => !!l.emailedAt && !l.outreachFailed && l.leadType !== 'profile' && (l.emailCount || 1) > 1)
+      : status === 'single-outreach' ? reversed.filter((l: any) => !!l.emailedAt && !l.outreachFailed && l.leadType !== 'profile' && (l.emailCount || 1) === 1)
+      : status === 'openapi' ? reversed.filter((l: any) => (l.authorProfile || '').toLowerCase().includes('remotive') || l.authorName === 'Hiring Manager')
+      : status === 'google' ? reversed.filter((l: any) => {
+          const p = (l.authorProfile || '').toLowerCase();
+          return p.includes('twitter') || p.includes('reddit') || p.includes('facebook') || p.includes('google');
+        })
       : reversed;
 
     const total = filtered.length;
@@ -53,10 +87,10 @@ export async function GET(request: Request) {
       totalPages,
       limit,
       status,
-      summary: { totalEmailed, totalPending, totalFailed }
+      summary: { totalEmailed, totalPending, totalFailed, totalProfiles, totalOpenApi, totalGoogle, totalAll: leads.length }
     });
   } catch (e: any) {
-    return NextResponse.json({ success: false, error: e.message, leads: [], total: 0, page: 1, totalPages: 1, limit: 50, status: 'all', summary: { totalEmailed: 0, totalPending: 0, totalFailed: 0 } });
+    return NextResponse.json({ success: false, error: e.message, leads: [], total: 0, page: 1, totalPages: 1, limit: 50, status: 'all', summary: { totalEmailed: 0, totalPending: 0, totalFailed: 0, totalProfiles: 0, totalAll: 0 } });
   }
 }
 
@@ -91,12 +125,17 @@ export async function PATCH(request: Request) {
             emailedSubject: null
           };
         } else {
+          const isFollowUp = lead.emailedAt || (lead.emailCount && lead.emailCount >= 1);
           return {
             ...lead,
             emailedAt: now,
             emailedSubject: subject || '',
             outreachFailed: false,
-            outreachError: null
+            outreachError: null,
+            emailCount: (lead.emailCount || 0) + 1,
+            multipleOutreachReason: isFollowUp 
+              ? "Manual dashboard outreach campaign" 
+              : (lead.outreachFailed ? "Manual retry after delivery failure" : null)
           };
         }
       }

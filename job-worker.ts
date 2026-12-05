@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-extra';
+import { request } from 'playwright';
 import stealthPlugin from 'puppeteer-extra-plugin-stealth';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -16,49 +17,354 @@ const CHROME_USER_DATA_DIR = 'C:\\Users\\shata\\automation-profile';
 const CHROME_PROFILE_NAME = 'Default';
 const CHROME_EXECUTABLE_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
-// Search keyword pool — focusing on core React/Next/Frontend skills without any location keywords
-const SEARCH_KEYWORDS = [
-  'hiring React js',
-  'hiring Next js',
-  'hiring React developer',
-  'hiring Next.js developer',
-  'hiring Frontend developer',
-  'hiring UI developer',
-  'hiring Senior React developer',
-  'hiring Senior Frontend developer',
-  'hiring React Frontend developer',
-  'hiring Nextjs developer'
+// Kolkata keyword pool (Onsite / Hybrid / Local allowed as per user directive)
+// Tailored to full updated CV: Technical Team Lead, Frontend/Tech Lead, Full Stack, React, Next, Angular, Node, AI
+const KOLKATA_KEYWORDS = [
+  'technical team lead kolkata',
+  'technical lead kolkata',
+  'tech lead kolkata',
+  'frontend lead kolkata',
+  'lead frontend developer kolkata',
+  'engineering lead kolkata',
+  'senior frontend developer kolkata',
+  'senior react developer kolkata',
+  'nextjs developer kolkata',
+  'full stack developer kolkata',
+  'full stack lead kolkata',
+  'mern stack developer kolkata',
+  'node js developer kolkata',
+  'ai agent developer kolkata',
+  'angular developer kolkata',
+  'react js developer kolkata',
+  'next js developer kolkata',
+  'web developer kolkata',
+  'ui developer kolkata'
 ];
 
-// Kolkata-specific keyword pool is set identical to SEARCH_KEYWORDS to adhere to location-free query policy
-const KOLKATA_KEYWORDS = [
-  'hiring React js',
-  'hiring Next js',
-  'hiring React developer',
-  'hiring Next.js developer',
-  'hiring Frontend developer',
-  'hiring UI developer',
-  'hiring React Frontend developer',
-  'hiring Nextjs developer',
-  'hiring Senior React developer',
-  'hiring Senior Frontend developer'
+// Outside Kolkata keyword pool (Strictly Remote Only, matching updated CV background)
+const REMOTE_KEYWORDS = [
+  'technical team lead remote',
+  'technical lead remote',
+  'tech lead remote',
+  'frontend lead remote',
+  'lead frontend developer remote',
+  'lead react developer remote',
+  'engineering lead remote',
+  'full stack lead remote',
+  'full stack developer remote',
+  'full stack engineer remote',
+  'senior frontend developer remote',
+  'senior react developer remote',
+  'senior nextjs developer remote',
+  'nextjs developer remote',
+  'next.js developer remote',
+  'node js developer remote',
+  'fastify developer remote',
+  'ai agent developer remote',
+  'browser automation remote',
+  'angular developer remote',
+  'react developer remote',
+  'frontend developer remote',
+  'ui developer remote'
 ];
 
 function getRandomSearchKeyword(): string {
-  // 50% of the time pick a Kolkata-specific keyword for local job priority
+  // 50% Kolkata local, 50% Remote-only searches
   const useKolkata = Math.random() < 0.5;
-  const pool = useKolkata ? KOLKATA_KEYWORDS : SEARCH_KEYWORDS;
+  const pool = useKolkata ? KOLKATA_KEYWORDS : REMOTE_KEYWORDS;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 // Standard human-like delay helper
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const randomDelay = async (min = 400, max = 1000) => {
+const randomDelay = async (min = 1500, max = 3500) => {
   const ms = Math.floor(Math.random() * (max - min + 1) + min);
   console.log(`[Human Delay] Waiting for ${(ms / 1000).toFixed(1)} seconds...`);
   await delay(ms);
 };
+
+// ─── DAILY LEAD QUOTA TRACKER ───────────────────────────────────────────────
+const DAILY_LEAD_TRACKER_FILE = path.join(__dirname, 'data', 'daily_lead_tracker.json');
+const MAX_DAILY_LEADS_LIMIT = parseInt(process.env.MAX_DAILY_LEADS || '500'); // Hard cap: 500 leads/day
+
+function getDailyLeadCount(): number {
+  try {
+    const dataDir = path.join(__dirname, 'data');
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    const today = new Date().toISOString().split('T')[0];
+    if (fs.existsSync(DAILY_LEAD_TRACKER_FILE)) {
+      const content = JSON.parse(fs.readFileSync(DAILY_LEAD_TRACKER_FILE, 'utf-8'));
+      if (content.date === today) {
+        return content.count || 0;
+      }
+    }
+    // New day or missing file — reset tracker
+    fs.writeFileSync(DAILY_LEAD_TRACKER_FILE, JSON.stringify({ date: today, count: 0 }, null, 2), 'utf-8');
+    return 0;
+  } catch (err: any) {
+    console.warn(`[Daily Lead Tracker] Warning reading daily tracker: ${err.message}`);
+    return 0;
+  }
+}
+
+function incrementDailyLeadCount(): number {
+  try {
+    const dataDir = path.join(__dirname, 'data');
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    const today = new Date().toISOString().split('T')[0];
+    let count = 0;
+    if (fs.existsSync(DAILY_LEAD_TRACKER_FILE)) {
+      const content = JSON.parse(fs.readFileSync(DAILY_LEAD_TRACKER_FILE, 'utf-8'));
+      if (content.date === today) {
+        count = content.count || 0;
+      }
+    }
+    count += 1;
+    fs.writeFileSync(DAILY_LEAD_TRACKER_FILE, JSON.stringify({ date: today, count }, null, 2), 'utf-8');
+    return count;
+  } catch (err: any) {
+    console.warn(`[Daily Lead Tracker] Warning updating daily tracker: ${err.message}`);
+    return 0;
+  }
+}
+
+function isDailyLeadQuotaReached(): boolean {
+  const currentDailyCount = getDailyLeadCount();
+  if (currentDailyCount >= MAX_DAILY_LEADS_LIMIT) {
+    console.warn(`\n[Daily Lead Safety Guard] 🛑 DAILY CAP REACHED: ${currentDailyCount}/${MAX_DAILY_LEADS_LIMIT} leads collected today. Pausing scouter to protect account health.`);
+    return true;
+  }
+  return false;
+}
+
+// ─── HUMAN BEHAVIOR SCROLL, TYPING & DELAY ENGINE ────────────────────────────────────
+async function humanScroll(page: any, totalDistance = 2200) {
+  try {
+    // 1. Position cursor dynamically with realistic curved mouse movement
+    const viewport = page.viewportSize();
+    if (viewport) {
+      const targetX = Math.floor(viewport.width * (0.35 + Math.random() * 0.3));
+      const targetY = Math.floor(viewport.height * (0.35 + Math.random() * 0.3));
+      await page.mouse.move(targetX, targetY, { steps: 5 }).catch(() => { });
+    }
+
+    // 2. Focus document body safely
+    await page.locator('body').first().focus().catch(() => { });
+
+    // Unlock layout overflow locks if any
+    await page.evaluate(`
+      (function() {
+        var unlock = function(el) {
+          if (!el) return;
+          el.style.setProperty('overflow', 'auto', 'important');
+          el.style.setProperty('overflow-y', 'auto', 'important');
+        };
+        unlock(document.body);
+        unlock(document.documentElement);
+        unlock(document.querySelector('.scaffold-layout'));
+      })()
+    `).catch(() => { });
+
+    let scrolled = 0;
+    while (scrolled < totalDistance) {
+      // Snappy, natural scroll steps (220px to 480px)
+      const step = Math.floor(Math.random() * 260) + 220;
+      scrolled += step;
+
+      // Smooth inertia scroll tick
+      await page.evaluate((scrollAmount: number) => {
+        window.scrollBy({ top: scrollAmount, behavior: 'smooth' });
+        if (document.scrollingElement) {
+          document.scrollingElement.scrollTop += scrollAmount;
+        }
+      }, step).catch(() => { });
+
+      // Wheel event emulation for stealth trackpad/mouse behavior
+      if (Math.random() < 0.45) {
+        await page.mouse.wheel(0, step).catch(() => { });
+      }
+
+      // Fast, smooth micro-pause (110ms to 280ms)
+      const microPause = Math.floor(Math.random() * 170) + 110;
+      await delay(microPause);
+
+      // 8% chance: Quick natural glance back (reading back 30px - 80px)
+      if (Math.random() < 0.08) {
+        const reverseStep = Math.floor(Math.random() * 50) + 30;
+        await page.evaluate((rev: number) => {
+          window.scrollBy({ top: -rev, behavior: 'smooth' });
+        }, reverseStep).catch(() => { });
+        await delay(Math.floor(Math.random() * 180) + 100);
+      }
+    }
+  } catch (err: any) {
+    console.warn(`[Human Scroll Engine] Warning during scroll: ${err.message}`);
+  }
+}
+
+// ─── ULTRA-HUMANIZED LINKEDIN FEED SCROLL & READING ENGINE ─────────────────────────
+// Emulates authentic human feed browsing with variable scroll steps, reading pauses,
+// mouse jitters/wobbles over content cards, and glance-back reading.
+async function humanLinkedInScroll(page: any, totalDistance = 2200) {
+  try {
+    const viewport = page.viewportSize() || { width: 1366, height: 768 };
+
+    // Position cursor dynamically with realistic curved mouse movement
+    const targetX = Math.floor(viewport.width * (0.35 + Math.random() * 0.3));
+    const targetY = Math.floor(viewport.height * (0.35 + Math.random() * 0.3));
+    await page.mouse.move(targetX, targetY, { steps: 8 }).catch(() => { });
+
+    await page.locator('body').first().focus().catch(() => { });
+
+    // Unlock layout overflow locks if any
+    await page.evaluate(`
+      (function() {
+        var unlock = function(el) {
+          if (!el) return;
+          el.style.setProperty('overflow', 'auto', 'important');
+          el.style.setProperty('overflow-y', 'auto', 'important');
+        };
+        unlock(document.body);
+        unlock(document.documentElement);
+        unlock(document.querySelector('.scaffold-layout'));
+      })()
+    `).catch(() => { });
+
+    let scrolled = 0;
+    let stepCount = 0;
+
+    while (scrolled < totalDistance) {
+      stepCount++;
+
+      // Natural small scroll step per wheel tick (120px to 320px)
+      const step = Math.floor(Math.random() * 200) + 120;
+      scrolled += step;
+
+      // Smooth inertia scroll tick
+      await page.evaluate((scrollAmount: number) => {
+        window.scrollBy({ top: scrollAmount, behavior: 'smooth' });
+        if (document.scrollingElement) {
+          document.scrollingElement.scrollTop += scrollAmount;
+        }
+      }, step).catch(() => { });
+
+      if (Math.random() < 0.5) {
+        await page.mouse.wheel(0, step).catch(() => { });
+      }
+
+      // 1. Human micro-pause between scroll ticks (350ms to 850ms)
+      const microPause = Math.floor(Math.random() * 500) + 350;
+      await delay(microPause);
+
+      // 2. Realistic reading pause every 2-3 scroll steps (1.8s to 4.5s)
+      if (stepCount % 3 === 0 || Math.random() < 0.25) {
+        const readPause = Math.floor(Math.random() * 2700) + 1800;
+        console.log(`[LinkedIn Human Engine] 👁️ Reading post pause: ${(readPause / 1000).toFixed(1)}s...`);
+        await updateAgentStatus(page, `Reading post (${(readPause / 1000).toFixed(1)}s pause)`);
+
+        // Subtle natural mouse jitter while reading
+        const curX = Math.floor(viewport.width * (0.3 + Math.random() * 0.4));
+        const curY = Math.floor(viewport.height * (0.3 + Math.random() * 0.4));
+        await page.mouse.move(curX, curY, { steps: 12 }).catch(() => { });
+
+        await delay(readPause);
+      }
+
+      // 3. 15% chance: Scroll back up slightly to re-read headline (reading glance back)
+      if (Math.random() < 0.15) {
+        const reverseStep = Math.floor(Math.random() * 80) + 40;
+        await page.evaluate((rev: number) => {
+          window.scrollBy({ top: -rev, behavior: 'smooth' });
+        }, reverseStep).catch(() => { });
+        const glancePause = Math.floor(Math.random() * 1300) + 1000;
+        await delay(glancePause);
+      }
+    }
+  } catch (err: any) {
+    console.warn(`[Human LinkedIn Scroll Engine] Warning during scroll: ${err.message}`);
+  }
+}
+
+// ─── STEALTH HUMAN LINKEDIN SEARCH EXECUTOR ──────────────────────────────────────────
+async function humanPerformLinkedInSearch(page: any, query: string, dateFilter: string = '') {
+  try {
+    const navPause = Math.floor(Math.random() * 1500) + 1500;
+    console.log(`[LinkedIn Stealth Engine] 🌐 Human Search for: "${query}"`);
+    await updateAgentStatus(page, `Searching: ${query}`);
+    await delay(navPause);
+
+    // 1. First navigate to LinkedIn All Search results page (which always loads successfully)
+    const searchUrl = `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(query)}&origin=GLOBAL_SEARCH_HEADER`;
+    console.log(`[LinkedIn Stealth Engine] 🌐 Page navigation URL: ${searchUrl}`);
+    await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await delay(Math.floor(Math.random() * 1500) + 2000);
+
+    // 2. Click "Posts" filter button to switch vertical to Posts
+    const postsFilterBtn = await page.$('button:has-text("Posts"), a:has-text("Posts")').catch(() => null);
+    if (postsFilterBtn) {
+      console.log('[LinkedIn Stealth Engine] 🎯 Clicking "Posts" filter button...');
+      await postsFilterBtn.click().catch(() => { });
+      await delay(2500);
+    } else {
+      // Direct navigation to content as fallback
+      const contentUrl = `https://www.linkedin.com/search/results/content/?keywords=${encodeURIComponent(query)}&origin=SWITCH_SEARCH_VERTICAL`;
+      await page.goto(contentUrl, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => { });
+      await delay(2000);
+    }
+
+    // 3. Check if "No results found" is displayed on page
+    const noResults = await page.evaluate(() => {
+      const text = document.body.innerText || '';
+      return text.includes('No results found') || text.includes('Try removing filters');
+    }).catch(() => false);
+
+    if (noResults) {
+      console.log(`[LinkedIn Stealth Engine] 🔍 "No results" fallback: typing query "${query}" into search bar...`);
+      const searchInputSelector = 'input.search-global-typeahead__input, input[aria-label*="Search"], input[placeholder*="Search"]';
+      const searchInput = await page.$(searchInputSelector).catch(() => null);
+      if (searchInput) {
+        await humanType(page, searchInputSelector, query);
+        await page.keyboard.press('Enter').catch(() => { });
+        await delay(3500);
+      }
+    }
+    return true;
+  } catch (err: any) {
+    console.warn(`[LinkedIn Stealth Engine] Search execution warning: ${err.message}`);
+    return false;
+  }
+}
+
+
+// Stealth Human Search Input Typing Emulation
+async function humanType(page: any, selector: string, text: string) {
+  try {
+    const element = page.locator(selector).first();
+    await element.click({ delay: Math.floor(Math.random() * 80) + 40 });
+    await delay(150);
+    await element.fill(text);
+    await delay(250);
+  } catch (err: any) {
+    console.warn(`[Human Typing Engine] Warning during typing: ${err.message}`);
+  }
+}
+
+// Batch Cooldown Coffee Break: Every 20-25 leads, take a 1 to 2.5 min pause
+async function checkBatchCooldown(leadCount: number, page: any): Promise<void> {
+  if (leadCount > 0 && leadCount % 22 === 0) {
+    const cooldownSec = Math.floor(Math.random() * 60) + 60; // 60s - 120s pause
+    console.log(`\n[Human Safety Guard] ☕ Batch cooldown after ${leadCount} leads. Pausing for ${cooldownSec}s to emulate human break...`);
+    if (page && !page.isClosed()) {
+      await updateAgentStatus(page, `Coffee break (${cooldownSec}s pause)`);
+    }
+    await delay(cooldownSec * 1000);
+  }
+}
 
 
 // Global state to track main pages that should never be closed by scavenger
@@ -183,6 +489,7 @@ function loadEnv() {
 }
 
 let groqInstance: Groq | null = null;
+const GROQ_MODEL = 'qwen/qwen3.8-27b'; // Active, ultra-fast model verified on Groq API
 
 function getGroqClient() {
   if (groqInstance) return groqInstance;
@@ -196,7 +503,7 @@ function getGroqClient() {
 
 const aiCache = new Map<string, string>();
 
-// Dynamically answer application questions or choose dropdown options using Llama 3 via Groq
+// Dynamically answer application questions or choose dropdown options using Groq AI
 async function askAI(labelText: string, fieldType: 'input' | 'select' | 'textarea', optionsList: string[] = []): Promise<string> {
   const cacheKey = `${fieldType}:${labelText}:${optionsList.join(',')}`;
   if (aiCache.has(cacheKey)) {
@@ -218,22 +525,24 @@ Phone Number: +91 70636 44658, +91 93824 68250 (from West Bengal/Kolkata area)
 Address: Kolkata, West Bengal, 700017, India
 LinkedIn: https://www.linkedin.com/in/shatadal-sundar-sinha-96b27b239/
 Portfolio: https://shatadalpersonalassistent.vercel.app/
-Role: Senior Frontend Developer / Senior UI Developer / UI Engineer
-Current Company: Webskitters Technology Solutions Pvt. Ltd.
-Current Job Title: Senior Frontend Developer
-Experience: 5 years (specializing in React, Next.js, TypeScript, JavaScript, HTML, CSS, Responsive Web Design, and Angular)
+Role: Technical Team Lead / Senior Frontend Developer / Full Stack Engineer
+Current Company: Klizo Solutions
+Current Job Title: Technical Team Lead
+Experience: ~5 years (specializing in React, Next.js, Angular, TypeScript, Node.js, Fastify, MongoDB, and AI Agents)
 Notice Period: Immediate Joiner (0 days notice period)
 Interview Availability: Available at any time for job interviews during standard business/office hours. A 1-hour advance notice is preferred but not mandatory. If asked to choose, select/input any slot.
 Projects: 
-1. WebSkitters Academy: Led Next.js + TypeScript CRM portal frontend from scratch, integrated Razorpay, Cashfree, and Instamojo.
-2. Qpulse AI-Powered Resume Builder: Next.js + TypeScript AI builder and dashboard, integrated AI chatbot and roadmap APIs.
-3. AI Job-Apply Agent: Built autonomous browser automation using Playwright and Groq/Claude APIs.
-4. Tenant Management System & Visitor Scheduling: Ebrotech systems built on React, TypeScript, and MongoDB.
-5. Entra Office App: Angular dashboard for room bookings.
-6. Doctor Appointment System: React + Tailwind CSS doctor scheduler.
+1. SpectoSoft: Technical Team Lead on employee activity tracking platform using React.js, Node.js, Fastify, MongoDB.
+2. Interview Screener AI: Project Lead on online AI interview screening platform with speech-to-text and LLM evaluations.
+3. PHONESB2B: Electronics B2B marketplace with WhatsApp AI Gateway powered by Gemini Flash, Groq, RabbitMQ, and Redis.
+4. WebSkitters Academy: Led Next.js + TypeScript CRM portal frontend from scratch, integrated Razorpay, Cashfree, and Instamojo.
+5. Qpulse AI-Powered Resume Builder: Next.js + TypeScript AI builder and dashboard with AI chatbot.
+6. AI Job-Application Automation Agent: Autonomous browser automation with Playwright and LLMs.
+7. WhatsApp Lead Outreach & Auto-Reply Agent: WhatsApp Business API lead outreach with Cloudflare Workers.
+8. Personal AI Agent: Conversational AI representing background at shatadalpersonalassistent.vercel.app.
 Expected Salary: 10 LPA (Lakhs Per Annum) to 14 LPA. If the company budget is above 14 LPA, ask for more than 14 LPA accordingly.
 Current Salary: 6 LPA.
-Summary: Strong track record of building performant, responsive web applications, optimizing bundle sizes, implementing state management (Redux, Context API, React Query), and collaborating with design and product teams.
+Summary: Technical Team Lead with ~5 years experience building performant web applications and AI agents for SaaS, EdTech, and PropTech domains.
 `;
 
   let prompt = '';
@@ -284,7 +593,7 @@ Answer directly and concisely (maximum 1-2 sentences). Do not include any conver
   try {
     const chatCompletion = await client.chat.completions.create({
       messages: [{ role: 'user', content: prompt }],
-      model: 'llama-3.1-8b-instant',
+      model: GROQ_MODEL,
       temperature: 0.1,
       max_tokens: fieldType === 'select' ? 5 : 100,
     });
@@ -602,13 +911,13 @@ async function getLabelTextForInput(pageOrFrame: any, input: any): Promise<strin
 async function fillSingleInput(pageOrFrame: any, input: any, labelText: string) {
   // Job Title / Designation
   if (labelText.includes('job title') || labelText.includes('current role') || labelText.includes('current position') || labelText.includes('designation')) {
-    console.log(`[Form Fill] Filling job title (Senior Frontend Developer)...`);
-    await humanFill(pageOrFrame, input, 'Senior Frontend Developer');
+    console.log(`[Form Fill] Filling job title (Technical Team Lead)...`);
+    await humanFill(pageOrFrame, input, 'Technical Team Lead');
   }
   // Company / Employer
   else if (labelText.includes('company') || labelText.includes('employer') || labelText.includes('current organization') || labelText.includes('organization') || labelText.includes('current firm')) {
-    console.log(`[Form Fill] Filling current company (Webskitters Technology Solutions Pvt. Ltd.)...`);
-    await humanFill(pageOrFrame, input, 'Webskitters Technology Solutions Pvt. Ltd.');
+    console.log(`[Form Fill] Filling current company (Klizo Solutions)...`);
+    await humanFill(pageOrFrame, input, 'Klizo Solutions');
   }
   // Interview Availability / Notice details
   else if (labelText.includes('interview') || labelText.includes('availability') || labelText.includes('time slot') || labelText.includes('available to start') || labelText.includes('when can you start')) {
@@ -739,6 +1048,17 @@ async function checkAndFixValidationErrors(pageOrFrame: any) {
       for (let i = 0; i < errorCount; i++) {
         const errorEl = errors.nth(i);
         const errorText = (await errorEl.textContent() || '').toLowerCase();
+
+        // Skip global alert banners, email warning banners, and loading indicators from being treated as form errors
+        if (
+          errorText.includes("emails aren't getting through") ||
+          errorText.includes("emails aren’t getting through") ||
+          errorText.includes("confirm your email") ||
+          errorText.includes("loading job details")
+        ) {
+          continue;
+        }
+
         console.warn(`[Validation Failsafe] Found active validation error: "${errorText.trim()}"`);
 
         // Locate parent container to find the specific input field
@@ -1093,6 +1413,47 @@ async function attemptLinkedInLogin(page: any): Promise<boolean> {
   return false;
 }
 
+async function ensureLinkedInLoggedIn(page: any): Promise<boolean> {
+  if (await isLinkedInLoggedIn(page)) return true;
+
+  console.log('[LinkedIn Login Engine] Not logged in. Attempting automated login using saved credentials...');
+  let autoLoginSuccess = false;
+  try {
+    autoLoginSuccess = await attemptLinkedInLogin(page);
+  } catch (err: any) {
+    console.warn(`[LinkedIn Login Engine] Auto-login error: ${err.message}`);
+  }
+
+  if (autoLoginSuccess) {
+    console.log('[LinkedIn Login Engine] ✅ Auto-login succeeded!');
+    return true;
+  }
+
+  console.log('[LinkedIn Login Engine] ⚠️ Auto-login failed or credentials missing. Waiting for manual login in the Chrome window (auto-detecting login for up to 5 minutes)...');
+  await updateAgentStatus(page, 'Waiting for Login');
+
+  const startTime = Date.now();
+  const timeout = 5 * 60 * 1000; // 5 minutes timeout
+
+  let loggedIn = false;
+  while (!loggedIn && Date.now() - startTime < timeout) {
+    if (page.isClosed()) {
+      console.error('[LinkedIn Login Engine] Browser page was closed during login check.');
+      return false;
+    }
+    await page.waitForTimeout(2000);
+    loggedIn = await isLinkedInLoggedIn(page);
+  }
+
+  if (loggedIn) {
+    console.log('[LinkedIn Login Engine] ✅ Logged in successfully!');
+    return true;
+  }
+
+  console.error('[LinkedIn Login Engine] ❌ Timeout waiting for LinkedIn login.');
+  return false;
+}
+
 async function attemptInstahyreLogin(page: any): Promise<boolean> {
   const creds = getPortalCredentials();
   const useGoogle = !!creds.instahyreUseGoogle;
@@ -1259,71 +1620,17 @@ async function attemptNaukriLogin(page: any): Promise<boolean> {
   return false;
 }
 
-// Human-like smooth scrolling with robust scroll-lock bypasses
-const humanScroll = async (page: any, scrollDistance = 400) => {
-  try {
-    await updateAgentStatus(page, 'Scrolling');
-
-    // 1. Force unlock body and html overflow styles (overrides scroll locks from popups)
-    await page.evaluate(() => {
-      const unlock = (el: HTMLElement | null) => {
-        if (!el) return;
-        el.style.setProperty('overflow', 'auto', 'important');
-        el.style.setProperty('overflow-y', 'auto', 'important');
-        el.style.setProperty('position', 'static', 'important');
-        el.style.setProperty('height', 'auto', 'important');
-      };
-      unlock(document.body);
-      unlock(document.documentElement);
-
-      // Also unlock common LinkedIn layout containers
-      unlock(document.querySelector('.scaffold-layout'));
-      unlock(document.querySelector('.scaffold-layout__inner'));
-      unlock(document.querySelector('.authentication-outlet'));
-
-      // Unlock all large layout divs that might have overflow hidden or scroll locks
-      const allDivs = document.querySelectorAll('div');
-      allDivs.forEach(div => {
-        const style = window.getComputedStyle(div);
-        if (style.overflow === 'hidden' || style.overflowY === 'hidden') {
-          if (div.offsetHeight > 300) {
-            div.style.setProperty('overflow', 'auto', 'important');
-            div.style.setProperty('overflow-y', 'auto', 'important');
-          }
-        }
-      });
-    }).catch(() => { });
-
-    // Focus main container area to ensure keyboard PageDown / ArrowDown scrolls the actual feed
-    try {
-      const mainEl = page.locator('#main, main, .scaffold-layout__main, .feed-shared-update-v2').first();
-      if (await mainEl.count() > 0 && await mainEl.isVisible()) {
-        await mainEl.focus().catch(() => { });
-      }
-    } catch { }
-
-    // 2. Try JavaScript scrolling (window + scrollingElement)
-    await page.evaluate((dist: number) => {
-      window.scrollBy({ top: dist, behavior: 'smooth' });
-      if (document.scrollingElement) {
-        document.scrollingElement.scrollBy({ top: dist, behavior: 'smooth' });
-      }
-    }, scrollDistance).catch(() => { });
-
-    // 3. Native Playwright Mouse Wheel Scrolling (simulates physical hardware scrolling)
-    await page.mouse.wheel(0, scrollDistance).catch(() => { });
-
-    // 4. Keyboard PageDown Bypass (fallback if layout/mouse scrolling are intercepted)
-    await page.keyboard.press('PageDown').catch(() => { });
-
-    await delay(500 + Math.random() * 200);
-    await updateAgentStatus(page, 'Working');
-  } catch { }
-};
+// (humanScroll helper is defined at the top of job-worker.ts)
 
 // Simulated AI/LLM Profile Match Check (replace with real API call as needed)
 async function checkProfileMatch(title: string, description: string): Promise<{ isMatch: boolean; confidence: number }> {
   console.log(`[AI Match Engine] Evaluating: "${title}"`);
+
+  // 🛑 STRICT RESTRICTION: Block Webskitters and Klizo completely
+  if (/webskitters?|klizo/i.test(`${title} ${description}`)) {
+    console.log(`[AI Match Engine] 🛑 STRICT RESTRICTION: Blocked blacklisted company (Webskitters/Klizo): "${title}"`);
+    return { isMatch: false, confidence: 0 };
+  }
 
   const titleLower = title.toLowerCase();
   const descLower = description.toLowerCase();
@@ -1377,29 +1684,46 @@ async function checkProfileMatch(title: string, description: string): Promise<{ 
     return { isMatch: false, confidence: 0 };
   }
 
-  const keywords = ['react', 'next.js', 'nextjs', 'typescript', 'frontend', 'front-end', 'developer', 'engineer', 'javascript', 'js', 'html', 'css', 'web', 'ui', 'frontend lead', 'reactjs', 'full stack', 'fullstack'];
+  const keywords = [
+    'react', 'next.js', 'nextjs', 'typescript', 'frontend', 'front-end',
+    'developer', 'engineer', 'javascript', 'js', 'html', 'css', 'web', 'ui',
+    'technical lead', 'tech lead', 'team lead', 'engineering lead', 'frontend lead',
+    'full stack', 'fullstack', 'angular', 'node', 'fastify', 'mongodb', 'ai agent'
+  ];
 
-  // Direct title-based override for perfect matches
-  const isFrontendRole = titleLower.includes('frontend') ||
+  // Direct title-based override for perfect matches (matching full updated CV spectrum)
+  const isTargetRole = titleLower.includes('frontend') ||
     titleLower.includes('front-end') ||
     titleLower.includes('react') ||
     titleLower.includes('next.js') ||
     titleLower.includes('nextjs') ||
+    titleLower.includes('angular') ||
     titleLower.includes('full stack') ||
     titleLower.includes('fullstack') ||
     titleLower.includes('ui developer') ||
     titleLower.includes('ui engineer') ||
-    titleLower.includes('web developer');
+    titleLower.includes('web developer') ||
+    titleLower.includes('technical lead') ||
+    titleLower.includes('tech lead') ||
+    titleLower.includes('team lead') ||
+    titleLower.includes('engineering lead') ||
+    titleLower.includes('frontend lead') ||
+    titleLower.includes('lead developer') ||
+    titleLower.includes('project lead') ||
+    titleLower.includes('node') ||
+    titleLower.includes('fastify') ||
+    titleLower.includes('ai agent');
 
   const isDevOrEng = titleLower.includes('developer') ||
     titleLower.includes('engineer') ||
     titleLower.includes('sr') ||
     titleLower.includes('senior') ||
     titleLower.includes('lead') ||
-    titleLower.includes('architect');
+    titleLower.includes('architect') ||
+    titleLower.includes('manager');
 
-  if (isFrontendRole && isDevOrEng) {
-    console.log(`[AI Match Engine] Decision: ✅ MATCH (Title-based auto-match)`);
+  if (isTargetRole && isDevOrEng) {
+    console.log(`[AI Match Engine] Decision: ✅ MATCH (Title-based auto-match for "${title}")`);
     return { isMatch: true, confidence: 1.0 };
   }
 
@@ -1614,15 +1938,24 @@ async function runLinkedInPipeline(page: any) {
   // ✅ FIX: Includes generic 'developer' / 'engineer' with low-but-nonzero score so they aren't skipped
   const scoringKeywords = ['react', 'next.js', 'nextjs', 'frontend', 'front-end', 'typescript', 'javascript', 'ui developer', 'ui engineer', 'web developer', 'full stack', 'fullstack', 'angular'];
   for (const raw of rawCards) {
+    // 🛑 STRICT RESTRICTION: Block Webskitters and Klizo completely
+    if (/webskitters?|klizo/i.test(`${raw.company} ${raw.title}`)) {
+      console.log(`[LinkedIn] 🛑 STRICT RESTRICTION: Skipping blacklisted company (${raw.company})`);
+      continue;
+    }
+
     const t = raw.title.toLowerCase();
     let score = 0;
+    if (t.includes('technical team lead') || t.includes('technical lead') || t.includes('tech lead') || t.includes('team lead') || t.includes('engineering lead') || t.includes('frontend lead')) score += 7;
     if (t.includes('react') || t.includes('next.js') || t.includes('nextjs')) score += 5;
     if (t.includes('frontend') || t.includes('front-end')) score += 4;
+    if (t.includes('full stack') || t.includes('fullstack')) score += 5;
+    if (t.includes('node') || t.includes('fastify')) score += 4;
     if (t.includes('typescript') || t.includes('javascript')) score += 3;
-    if (t.includes('senior') || t.includes('sr.') || t.includes('lead')) score += 2;
+    if (t.includes('senior') || t.includes('sr.') || t.includes('lead')) score += 3;
     if (t.includes('ui developer') || t.includes('ui engineer') || t.includes('web developer')) score += 4;
-    if (t.includes('full stack') || t.includes('fullstack')) score += 3;
     if (t.includes('angular')) score += 3;
+    if (t.includes('ai agent') || t.includes('automation')) score += 5;
     // ✅ FIX: Give a baseline score to generic dev/engineer titles so they are NOT skipped — description check will filter them
     if (t.includes('developer') || t.includes('engineer') || t.includes('software')) score = Math.max(score, 1);
     if (/kolkata|calcutta|salt lake|west bengal/i.test(raw.title + ' ' + raw.company)) score += 10;
@@ -1647,15 +1980,23 @@ async function runLinkedInPipeline(page: any) {
   // ─── PHASE 2: Apply in confidence-sorted order ──────────────────────
   // ✅ SPEED: Apply up to 40 jobs per run (was 25)
   for (let rank = 0; rank < Math.min(cardMeta.length, 40); rank++) {
-    const { index: i, title: previewTitle, confidence } = cardMeta[rank];
+    const { index: i, title: previewTitle, company: previewCompany, confidence } = cardMeta[rank];
     try {
+      // 🛑 STRICT RESTRICTION: Block Webskitters and Klizo completely
+      if (/webskitters?|klizo/i.test(`${previewCompany} ${previewTitle}`)) {
+        console.log(`[LinkedIn] 🛑 STRICT RESTRICTION: Skipping blacklisted company (${previewCompany})`);
+        continue;
+      }
+
       // ✅ FIX: No longer skip score-0 jobs here — checkProfileMatch on the description will filter them properly
       // Only skip if it's clearly an excluded role (no dev/eng/tech title at all)
       const tLower = previewTitle.toLowerCase();
       const isObviouslyExcluded = !tLower.includes('developer') && !tLower.includes('engineer') &&
         !tLower.includes('frontend') && !tLower.includes('react') && !tLower.includes('ui') &&
         !tLower.includes('full') && !tLower.includes('web') && !tLower.includes('software') &&
-        !tLower.includes('javascript') && !tLower.includes('typescript') && !tLower.includes('next');
+        !tLower.includes('javascript') && !tLower.includes('typescript') && !tLower.includes('next') &&
+        !tLower.includes('lead') && !tLower.includes('tech') && !tLower.includes('node') &&
+        !tLower.includes('fastify') && !tLower.includes('angular');
       if (isObviouslyExcluded) {
         console.log(`[LinkedIn] ⏩ Skipping "${previewTitle}" — clearly non-tech role.`);
         continue;
@@ -1721,7 +2062,13 @@ async function runLinkedInPipeline(page: any) {
         console.log(`[LinkedIn] 📨 Easy Apply — "${titleClean}" (score: ${confidence}${/kolkata|calcutta|west bengal/i.test(titleClean) ? ' 📍 Kolkata' : ''})`);
         await updateAgentStatus(page, 'Applying…');
         await humanClick(page, easyApplyBtn);
-        await page.waitForTimeout(150); // ✅ SPEED: decreased from 250ms
+
+        // Wait for the Easy Apply modal/dialog to appear
+        try {
+          await page.locator('.artdeco-modal, div[role="dialog"], .jobs-easy-apply-content').waitFor({ state: 'visible', timeout: 5000 });
+        } catch (waitErr) {
+          console.warn(`[LinkedIn] Easy Apply modal did not appear within 5s.`);
+        }
 
         await handleLinkedInFormSteps(page);
 
@@ -1745,7 +2092,9 @@ async function runLinkedInPipeline(page: any) {
     : ['linkedin', 'instahyre', 'indeed', 'naukri', 'feed'];
   if (enabledPortals.includes('feed')) {
     try {
-      await runLinkedInFeedScouter(page);
+      const processedEmails = new Set<string>();
+      await runLinkedInFeedScouter(page, processedEmails);
+      await autoSendFeedOutreach(processedEmails);
     } catch (err: any) {
       console.error(`[LinkedIn Feed Scouter] Execution failed:`, err.message);
     }
@@ -1756,9 +2105,11 @@ async function runLinkedInPipeline(page: any) {
 
 interface FeedLead {
   email: string;
+  phone?: string;
   postText: string;
   authorName: string;
   authorProfile: string;
+  postLink?: string;
   companyName: string;
   location: string;
   jobType: string;
@@ -1771,25 +2122,31 @@ interface FeedLead {
   leadType?: 'email' | 'profile';  // Track B: profile-only leads (no email, just LinkedIn profile URL)
   isKolkataLead?: boolean;
   isAbroadLead?: boolean;
+  emailCount?: number;
+  multipleOutreachReason?: string;
 }
 
 function deduplicateLeads(leads: FeedLead[]): FeedLead[] {
   const seenEmails = new Set<string>();
   const seenProfiles = new Set<string>();
   const uniqueLeads: FeedLead[] = [];
-  
+
   // Go from newest (end of array) to oldest (beginning of array) to keep latest status
   for (let i = leads.length - 1; i >= 0; i--) {
     const lead = leads[i];
-    const isProfileLead = lead.leadType === 'profile';
+    const isProfileLead = lead.leadType === 'profile' || !(lead.email || '').trim();
     if (isProfileLead) {
-      const profileKey = (lead.authorProfile || '').split('?')[0].toLowerCase().trim();
-      if (!profileKey || seenProfiles.has(profileKey)) continue;
-      seenProfiles.add(profileKey);
+      const profileKey = (lead.authorProfile || lead.postLink || lead.authorName || '').split('?')[0].toLowerCase().trim();
+      if (profileKey) {
+        if (seenProfiles.has(profileKey)) continue;
+        seenProfiles.add(profileKey);
+      }
     } else {
       const emailKey = (lead.email || '').toLowerCase().trim();
-      if (!emailKey || seenEmails.has(emailKey)) continue;
-      seenEmails.add(emailKey);
+      if (emailKey) {
+        if (seenEmails.has(emailKey)) continue;
+        seenEmails.add(emailKey);
+      }
     }
     uniqueLeads.push(lead);
   }
@@ -1797,6 +2154,23 @@ function deduplicateLeads(leads: FeedLead[]): FeedLead[] {
 }
 
 function saveFeedLead(lead: FeedLead): boolean {
+  const hasEmail = !!(lead.email || '').trim();
+  const hasPhone = !!(lead.phone || '').trim();
+
+  // 🛑 MANDATORY RULE: Must have EITHER Email OR Mobile Number to be saved as a lead!
+  if (!hasEmail && !hasPhone) {
+    console.log(`[LinkedIn Feed Scouter] ⏭ Skipping lead without email or phone number: "${lead.authorName}"`);
+    return false;
+  }
+
+  // 🛑 HARD EXCLUSION: Block Webskitters and Klizo completely (no saves, no mails)
+  const fullTextToCheck = `${lead.companyName || ''} ${lead.authorName || ''} ${lead.postText || ''} ${lead.email || ''} ${lead.authorProfile || ''}`.toLowerCase();
+  const isBlockedCompany = /webskitters?|klizo/i.test(fullTextToCheck);
+  if (isBlockedCompany) {
+    console.log(`[Lead Safety Guard] 🛑 STRICT RESTRICTION: Post/lead associated with Webskitters or Klizo rejected: ${lead.email || lead.authorName}`);
+    return false;
+  }
+
   const dataDir = path.join(__dirname, 'data');
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -1813,24 +2187,28 @@ function saveFeedLead(lead: FeedLead): boolean {
     }
   }
 
-  const COOLDOWN_DAYS = process.env.LEAD_DUPLICATE_COOLDOWN_DAYS
+  const COOLDOWN_DAYS = process.env.LEAD_DUPLICATE_COOLDOWN_DAYS !== undefined
     ? parseInt(process.env.LEAD_DUPLICATE_COOLDOWN_DAYS)
-    : 15; // Set duplicate/email cooldown to 15 days as requested by user
+    : 15;
   const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
   // Track B: Profile leads dedup by authorProfile URL
   const isProfileLead = lead.leadType === 'profile';
   const existing = isProfileLead
     ? leads.find(l => l.authorProfile && lead.authorProfile && l.authorProfile.split('?')[0].toLowerCase() === lead.authorProfile.split('?')[0].toLowerCase())
-    : leads.find(l => l.email.toLowerCase() === lead.email.toLowerCase());
+    : leads.find(l => (l.email || '').toLowerCase() === (lead.email || '').toLowerCase());
 
   const dedupKey = isProfileLead ? lead.authorProfile : lead.email;
 
   if (!existing) {
-    // Brand new lead — always save
+    // Brand new lead — check daily quota limit first!
+    if (isDailyLeadQuotaReached()) {
+      return false;
+    }
+    const currentDaily = incrementDailyLeadCount();
     leads.push(lead);
     fs.writeFileSync(filePath, JSON.stringify(leads, null, 2), 'utf-8');
-    console.log(`[LinkedIn Feed Scouter] ✅ Saved NEW ${isProfileLead ? 'PROFILE' : 'EMAIL'} lead: ${dedupKey} (${lead.authorName})`);
+    console.log(`[LinkedIn Feed Scouter] ✅ Saved NEW ${isProfileLead ? 'PROFILE' : 'EMAIL'} lead (${currentDaily}/${MAX_DAILY_LEADS_LIMIT} today): ${dedupKey} (${lead.authorName})`);
     return true;
   } else {
     // Check both when the lead was extracted and when it was last emailed to respect 15-day cooldown from both actions
@@ -1854,6 +2232,20 @@ function saveFeedLead(lead: FeedLead): boolean {
   }
 }
 
+// Helper to extract a clean job title from a line of text, capturing levels and stack keywords.
+function extractCleanJobTitle(line: string): string {
+  const titleRegex = /\b(?:senior|sr\.?|junior|jr\.?|lead|principal|associate|staff|mid|trainee|intern)?\s*(?:react|next\.?js|nextjs|angular|typescript|frontend|front-end|ui|ux|ui\/ux|web|software|full\s*stack|fullstack|node\.?js|nodejs|python|java|springboot|spring\s*boot|php|laravel|wordpress|vbcs|qa|manual|automation|devops|mobile|android|ios|swift|flutter|mendix|cloud|data)?\s*(?:developer|engineer|programmer|specialist|designer|tester|manager|consultant|analyst|architect)\b/i;
+  const match = line.match(titleRegex);
+  if (match) {
+    return match[0]
+      .split(/\s+/)
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ')
+      .trim();
+  }
+  return '';
+}
+
 // Helper to extract detailed information from raw LinkedIn post text
 function parseLeadPost(lead: any) {
   const text = lead.postText || '';
@@ -1861,9 +2253,9 @@ function parseLeadPost(lead: any) {
 
   // 1. Extract Role Title
   let roleTitle = '';
-
-  // Try common headings for roles
   let openPositionsIndex = -1;
+
+  // Try common headings for roles to locate openPositionsIndex
   for (let i = 0; i < lines.length; i++) {
     const lower = lines[i].toLowerCase();
     if (lower.includes('open position') || lower.includes('hiring position') || lower.includes('open role') || lower.includes('we are hiring') || lower.includes('we\'re hiring') || lower.includes('hiring:')) {
@@ -1872,13 +2264,28 @@ function parseLeadPost(lead: any) {
     }
   }
 
+  // Try to find a line starting with/containing "Position:", "Role:", "Job Title:", "Title:"
+  for (const line of lines) {
+    const match = line.match(/^(?:position|role|job\s+title|title)\s*:\s*(.+)/i);
+    if (match && match[1]) {
+      const titleCandidate = extractCleanJobTitle(match[1]);
+      if (titleCandidate) {
+        roleTitle = titleCandidate;
+        break;
+      }
+    }
+  }
+
   // Look for lines after "Open Positions" or similar heading that look like roles
-  if (openPositionsIndex !== -1 && openPositionsIndex < lines.length - 1) {
-    for (let j = openPositionsIndex + 1; j < Math.min(lines.length, openPositionsIndex + 4); j++) {
+  if (!roleTitle && openPositionsIndex !== -1 && openPositionsIndex < lines.length - 1) {
+    for (let j = openPositionsIndex + 1; j < Math.min(lines.length, openPositionsIndex + 5); j++) {
       const line = lines[j];
       if (line.match(/^[•🔹✔✅🎨📈💻💼➡️-]\s*(.+)/) || line.includes('Developer') || line.includes('Engineer') || line.includes('Specialist') || line.includes('Manager') || line.includes('Tester')) {
-        roleTitle = line.replace(/^[•🔹✔✅🎨📈💻💼➡️-]\s*/, '').split('(')[0].split('|')[0].split(/[\n,;]+/)[0].trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.replace(/^[•🔹✔✅🎨📈💻💼➡️-]\s*/, ''));
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
     }
   }
@@ -1887,38 +2294,50 @@ function parseLeadPost(lead: any) {
   if (!roleTitle) {
     for (const line of lines) {
       if (line.startsWith('Hiring:') || line.startsWith('Hiring :')) {
-        roleTitle = line.replace(/^Hiring\s*:\s*/i, '').split('|')[0].split('📍')[0].trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.replace(/^Hiring\s*:\s*/i, ''));
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
       if (line.startsWith('Hiring ') && line.includes(':')) {
-        roleTitle = line.split(':')[1]?.trim().split('|')[0].split('📍')[0].trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.split(':')[1]);
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
       if (line.includes('We\'re Hiring |') || line.includes('We are Hiring |')) {
-        roleTitle = line.split('|')[1]?.trim();
-        break;
+        const titleCandidate = extractCleanJobTitle(line.split('|')[1]);
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+          break;
+        }
       }
     }
   }
 
-  // Look for any line containing common job titles in the first 5 lines
+  // Scan lines (up to first 12 lines) for common job titles and extract the cleaned line containing it
   if (!roleTitle) {
-    const commonTitles = [
-      'Frontend Developer', 'React Developer', 'Full Stack Developer', 'Software Engineer',
-      'QA Tester', 'Manual Testing', 'QA Engineer', 'Business Consultant', 'VBCS Developer',
-      'Brand Designer', 'Business Development', 'Customer Support', 'Growth Manager',
-      'Service Engineer', 'Mobile Developer', 'React Native', 'Physical Design', 'Python Developer',
-      'Laravel Developer', 'PHP Developer'
-    ];
-    for (let i = 0; i < Math.min(lines.length, 5); i++) {
+    for (let i = 0; i < Math.min(lines.length, 12); i++) {
       const line = lines[i];
-      for (const title of commonTitles) {
-        if (line.toLowerCase().includes(title.toLowerCase())) {
-          roleTitle = title;
-          break;
-        }
+      const lowerLine = line.toLowerCase();
+
+      // Skip lines that look like locations, notice periods, hashtags, URLs, or greetings/company text
+      if (lowerLine.startsWith('location:') || lowerLine.startsWith('location :') ||
+        lowerLine.startsWith('job location:') || lowerLine.startsWith('work location:') ||
+        lowerLine.includes('notice period') || lowerLine.includes('years of exp') ||
+        lowerLine.includes('years experience') || lowerLine.startsWith('#') ||
+        lowerLine.startsWith('http') || lowerLine.startsWith('at ') ||
+        lowerLine.startsWith('join ')) {
+        continue;
       }
-      if (roleTitle) break;
+
+      const titleCandidate = extractCleanJobTitle(line);
+      if (titleCandidate) {
+        roleTitle = titleCandidate;
+        break;
+      }
     }
   }
 
@@ -1928,15 +2347,35 @@ function parseLeadPost(lead: any) {
     if (openToWorkLine) {
       const parts = openToWorkLine.split('|');
       if (parts.length > 1) {
-        roleTitle = parts[1].trim();
+        const titleCandidate = extractCleanJobTitle(parts[1]);
+        if (titleCandidate) {
+          roleTitle = titleCandidate;
+        }
       }
     }
   }
 
-  // Fallback: use first line truncated, or default
+  // Fallback: use first line truncated, but ONLY if it doesn't look like location, company, or hashtags
   if (!roleTitle) {
-    if (lines[0] && lines[0].length < 60 && !lines[0].toLowerCase().includes('hiring') && !lines[0].toLowerCase().includes('join')) {
-      roleTitle = lines[0];
+    let fallbackLine = '';
+    for (let i = 0; i < Math.min(lines.length, 3); i++) {
+      const l = lines[i];
+      const lower = l.toLowerCase();
+      if (l.length < 60 &&
+        !lower.includes('hiring') &&
+        !lower.includes('join') &&
+        !lower.startsWith('location:') &&
+        !lower.startsWith('job location:') &&
+        !lower.startsWith('work location:') &&
+        !lower.startsWith('at ') &&
+        !lower.startsWith('#') &&
+        !lower.startsWith('company:')) {
+        fallbackLine = l;
+        break;
+      }
+    }
+    if (fallbackLine) {
+      roleTitle = fallbackLine;
     } else {
       roleTitle = 'Software Engineer / Developer';
     }
@@ -2031,11 +2470,11 @@ async function generateJDTailoredParagraph(postText: string): Promise<string> {
   const client = getGroqClient();
   const lowerText = postText.toLowerCase();
 
-  // 1. If Groq client is initialized, use Llama 3 to write a dynamic alignment hook
+  // 1. If Groq client is initialized, use Groq AI to write a dynamic alignment hook
   if (client) {
     console.log(`[AI Match Engine] Groq client active. Generating AI-powered cover letter tailoring hook...`);
-    const prompt = `You are an AI assistant helping Shatadal Sundar Sinha (Senior Frontend Developer) write a highly tailored outreach email to a recruiter/hiring manager.
-Based on the following Job Description (JD) text, write exactly 1 to 2 sentences summarizing how Shatadal's background (5 years experience, React, Next.js, TypeScript, payment integrations, building autonomous AI agents) directly aligns with their requirements.
+    const prompt = `You are an AI assistant helping Shatadal Sundar Sinha (Technical Team Lead & Full Stack Engineer) write a highly tailored outreach email to a recruiter/hiring manager.
+Based on the following Job Description (JD) text, write exactly 1 to 2 sentences summarizing how Shatadal's background (5+ years experience, Technical Team Lead, React, Next.js, Node.js, Fastify, TypeScript, Microservices, and building autonomous AI agents) directly aligns with their requirements.
 Make it sound natural, professional, direct, and conversational. Speak in first person ("I have...", "I am...").
 Do NOT write more than 2 sentences. Do NOT include any intro or outro text. Respond with ONLY the 1-2 matching sentences.
 
@@ -2047,7 +2486,7 @@ ${postText}
     try {
       const chatCompletion = await client.chat.completions.create({
         messages: [{ role: 'user', content: prompt }],
-        model: 'llama-3.1-8b-instant',
+        model: GROQ_MODEL,
         temperature: 0.3,
         max_tokens: 150,
       });
@@ -2100,6 +2539,56 @@ ${postText}
   return defaultHook;
 }
 
+// Helper to determine if a job post requires more experience than Shatadal's cap (8+ years),
+// while being smart about ranges (e.g. 5-8 years) and ignoring non-experience year mentions (e.g. "10 years ago").
+function requiresTooMuchExperience(postText: string): boolean {
+  // First, clean up "years/yrs ago" to avoid false matches on dates or company history
+  const cleanedText = postText.replace(/\b\d+\s*(?:years?|yrs?)\s+ago\b/gi, '');
+
+  const expRegex = /\b(\d+)\s*(?:-|to|\+)?\s*(\d+)?\s*(?:years?|yrs?)\b/gi;
+  let match;
+  let hasLowExperienceOption = false;
+  let hasHighExperienceRequirement = false;
+
+  while ((match = expRegex.exec(cleanedText)) !== null) {
+    const num1 = parseInt(match[1], 10);
+    const num2 = match[2] ? parseInt(match[2], 10) : null;
+
+    // Check surrounding text context to make sure it refers to experience
+    const matchIndex = match.index;
+    const surroundingText = cleanedText.substring(
+      Math.max(0, matchIndex - 40),
+      Math.min(cleanedText.length, matchIndex + match[0].length + 40)
+    ).toLowerCase();
+
+    const isExperienceContext =
+      /\b(experience|exp|background|working|work|level|require|minimum|min|industry|track\s+record)\b/i.test(surroundingText);
+
+    if (!isExperienceContext) {
+      continue;
+    }
+
+    if (num2 !== null) {
+      // Range check: e.g. "5-8 years" -> if the start of the range is <= 7, we consider it acceptable
+      if (num1 <= 7) {
+        hasLowExperienceOption = true;
+      } else {
+        hasHighExperienceRequirement = true;
+      }
+    } else {
+      // Single number: e.g. "8+ years" or "8 years"
+      if (num1 <= 7) {
+        hasLowExperienceOption = true;
+      } else {
+        hasHighExperienceRequirement = true;
+      }
+    }
+  }
+
+  // Block ONLY if there is a high experience requirement and no acceptable low experience options
+  return hasHighExperienceRequirement && !hasLowExperienceOption;
+}
+
 // Evaluates if a job post matches Shatadal's background (allowing a relaxed 30-45% overlap) using Groq/Llama 3
 // ✅ SPEED: AI response cache — same post fingerprint never hits Groq twice
 const _aiMatchCache = new Map<string, boolean>();
@@ -2108,6 +2597,12 @@ async function checkJobMatchWithAI(postText: string, parsedInfo: any): Promise<b
   const client = getGroqClient();
   const postTextLower = postText.toLowerCase();
   const roleTitleLower = (parsedInfo.roleTitle || '').toLowerCase();
+
+  // 🛑 STRICT RESTRICTION: Block Webskitters and Klizo completely
+  if (/webskitters?|klizo/i.test(`${postText} ${parsedInfo?.company || ''} ${parsedInfo?.roleTitle || ''}`)) {
+    console.log(`[AI Match Guard] 🛑 STRICT RESTRICTION: Blocked blacklisted company (Webskitters/Klizo)`);
+    return false;
+  }
 
   // 0. HARD BLOCK: Internship / Trainee posts — reject immediately
   const isInternshipPost =
@@ -2159,7 +2654,7 @@ async function checkJobMatchWithAI(postText: string, parsedInfo: any): Promise<b
     /\bspringboot\b/i.test(postTextLower) ||
     /\bspring\s*boot\b/i.test(postTextLower) ||
     /\b\.net\b/i.test(postTextLower) ||
-    /\bdotnet\b/i.test(postTextLower) ||
+    /\bdotnet\b/i.test(roleTitleLower) ||
     /\bc#\b/i.test(postTextLower) ||
     /\bphp\b/i.test(postTextLower) ||
     /\blaravel\b/i.test(postTextLower) ||
@@ -2212,11 +2707,26 @@ async function checkJobMatchWithAI(postText: string, parsedInfo: any): Promise<b
   }
 
   // ✅ HARD EXPERIENCE CAP: Reject any post that explicitly requires 8+ years
-  const strictExpRegex = /\b([89]|1[0-9]|20)\s*(?:\+)?\s*(?:years?|yrs?)(?:\s+(?:of\s+)?(?:experience|exp))?/gi;
-  const strictMatch = postText.match(strictExpRegex);
-  if (strictMatch) {
-    console.log(`[AI Match Guard] ❌ HARD BLOCK: "${strictMatch[0].trim()}" exceeds 7-year cap. Skipping.`);
+  if (requiresTooMuchExperience(postText)) {
+    console.log(`[AI Match Guard] ❌ HARD BLOCK: Post requires too much experience (exceeds 7-year cap). Skipping.`);
     return false;
+  }
+
+  // ✅ PURE FRONTEND AUTO-MATCH BYPASS: If it explicitly mentions key frontend stacks, bypass LLM to prevent rate limits / false negatives
+  const isPureFrontend =
+    (/\breact\b/i.test(postTextLower) ||
+      /\bnext\.js\b/i.test(postTextLower) ||
+      /\bnextjs\b/i.test(postTextLower) ||
+      /\bfrontend\b/i.test(postTextLower) ||
+      /\bfront-end\b/i.test(postTextLower) ||
+      /\bui\s+developer\b/i.test(postTextLower) ||
+      /\bui\s+engineer\b/i.test(postTextLower)) &&
+    !isExcludedTitle &&
+    !hasExcludedDeveloperPhrase;
+
+  if (isPureFrontend) {
+    console.log(`[AI Match Guard] ⚡ Bypass: Pure Frontend role detected for "${parsedInfo.roleTitle || 'Frontend Developer'}". Auto-matching.`);
+    return true;
   }
 
   if (!client) {
@@ -2236,13 +2746,13 @@ async function checkJobMatchWithAI(postText: string, parsedInfo: any): Promise<b
   const prompt = `You are a recruitment assistant verifying if a job description matches the profile of Shatadal Sundar Sinha. We want to be inclusive and match if there is at least a 30-45% overlap with his skillset.
 
 Candidate Profile:
-- Core Role: Senior Frontend Developer / UI Engineer
-- Core Skills: React.js, Next.js, TypeScript, JavaScript (ES6+), Angular, HTML5, CSS3, Material UI (MUI), Ant Design, Tailwind CSS
+- Core Role: Technical Team Lead / Senior Frontend Developer / Full-Stack Engineer
+- Core Skills: React.js, Next.js, TypeScript, JavaScript (ES6+), Angular, Node.js, Fastify, MongoDB, AI Agents (Playwright, WhatsApp), REST APIs, Tailwind CSS, Ant Design, MUI
 - Experience: ~5 years. Target matching jobs requiring 1 to 7 years of experience.
-- Target Areas: Frontend Development, React/Next.js UI, Angular UI modules, React Native mobile apps, or Full-Stack developer positions (using React/Next on frontend and Node.js on backend).
+- Target Areas: Technical Team Lead, Frontend Lead, React/Next.js Developer, UI Engineer, Full-Stack developer positions (using React/Next on frontend and Node.js/Fastify on backend), or AI Agent Developer.
 
 Match Criteria:
-- YES: The job description requires React, Next.js, TypeScript, general Frontend, Angular, UI development, React Native, or Full-Stack React development.
+- YES: The job description requires React, Next.js, TypeScript, general Frontend, Angular, UI development, Full-Stack React development, or Technical Lead.
 - YES: The required experience is in the range of 1 to 7 years.
 - YES: If the post is very short or does not specify required experience, assume acceptable and return YES (unless it is for a Principal/Lead/Architect role demanding 8+ years).
 - NO: The job requires MORE than 7 years of experience.
@@ -2260,7 +2770,7 @@ Output ONLY "YES" or "NO". No explanation.`;
   try {
     const chatCompletion = await client.chat.completions.create({
       messages: [{ role: 'user', content: prompt }],
-      model: 'llama-3.1-8b-instant',
+      model: GROQ_MODEL,
       temperature: 0.1,
       max_tokens: 10,
     });
@@ -2297,23 +2807,27 @@ async function generateTailoredCoverLetter(postText: string, parsedInfo: any): P
 
   if (client) {
     console.log(`[AI Outreach Engine] Groq client active. Generating fully tailored cover letter${isKolkataCompany ? ' \ud83d\udccd (Kolkata local angle)' : ''}${isAbroadLead ? ' ✈️ (Abroad Remote angle)' : ''}...`);
-    const prompt = `You are an AI assistant helping Shatadal Sundar Sinha (Senior Frontend Developer) write a highly tailored, professional outreach email to a recruiter or hiring manager.
+    const prompt = `You are an AI assistant helping Shatadal Sundar Sinha (Technical Team Lead & Senior Frontend Developer) write a highly tailored, professional outreach email to a recruiter or hiring manager.
 
 Candidate Background:
 - Name: Shatadal Sundar Sinha
-- Core Role: Senior Frontend Developer / Senior UI Developer / UI Engineer
-- Experience: ~5 years (specializing in React, Next.js, TypeScript, JavaScript, HTML, CSS, and Angular)
+- Core Role: Technical Team Lead / Senior Frontend Developer / Full Stack Engineer
+- Experience: ~5 years (specializing in React, Next.js, Angular, TypeScript, Node.js, Fastify, MongoDB, and AI Agents)
 - Location: Kolkata, West Bengal, India (700017) — LOCAL candidate for Kolkata companies
 - Key Projects:
-  1. WebSkitters Academy (Student CRM Portal - Frontend Lead): Built frontend from scratch using Next.js, TypeScript, and Material UI. Integrated Razorpay, Cashfree, and Instamojo. Achieved sub-2s LCP for improved user retention.
-  2. Qpulse AI-Powered Resume Builder: Next.js + TypeScript AI builder and dashboard, integrated AI chatbot and roadmap APIs. Assisted in Node.js REST APIs.
-  3. AI Job-Application Automation Agent: Built autonomous browser automation using Playwright/Puppeteer and Groq/Claude APIs.
-  4. Personal AI Agent: Conversational AI representing his profile, hosted at shatadalpersonalassistent.vercel.app
+  1. SpectoSoft (Internal Employee Activity Tracking System - Project Lead): Led end-to-end development of company-internal tracking system showing work duration and PC activity, built with React, Node.js, Fastify, and MongoDB.
+  2. Interview Screener AI (AI Interview Platform - Project Lead): Online interview screening platform generating tailored questions from CVs and scoring candidate spoken responses using AI speech-to-text.
+  3. PHONESB2B (Electronics B2B Marketplace with WhatsApp AI Gateway - Project Lead): Built WhatsApp AI gateway powered by Gemini Flash and Groq LLMs with RabbitMQ and Redis where buyers and sellers communicate directly via WhatsApp.
+  4. WebSkitters Academy (Student CRM Portal - Frontend Lead): Built frontend from scratch using Next.js, TypeScript, and Material UI. Integrated Razorpay, Cashfree, and Instamojo. Achieved sub-2s LCP.
+  5. Qpulse AI-Powered Resume Builder: Next.js + TypeScript AI builder and dashboard, integrated AI chatbot and roadmap APIs.
+  6. WhatsApp Lead Outreach & Auto-Reply Agent: Automated WhatsApp outreach system using Meta WhatsApp Business API and Cloudflare Workers.
+  7. AI Job-Application Automation Agent: Autonomous browser automation with Playwright and LLMs.
+  8. Personal AI Agent: Conversational AI representing his profile, hosted at shatadalpersonalassistent.vercel.app
 - Notice Period: Immediate Joiner (0 days notice)
 - Expected Salary: 10-14 LPA
 
 Job Description / Post Details:
-Role: ${parsedInfo.roleTitle || 'Senior Frontend Developer'}
+Role: ${parsedInfo.roleTitle || 'Technical Lead / Senior Frontend Developer'}
 Company: ${parsedInfo.company || 'Hiring Company'}
 Recipient Name: ${recipient}
 Post Text:
@@ -2324,7 +2838,7 @@ ${postText}
 Instructions:
 1. Write a professional, concise cover letter (maximum 3 paragraphs).
 2. Speak in first person ("I have...", "I am...", "My experience..."). Make it sound natural, direct, and conversational.
-3. Read the Job Description carefully. Highlight the candidate's skills, technologies, and projects that directly align with the JD's requirements.
+3. Read the Job Description carefully. Highlight the candidate's leadership skills, frontend/full-stack technologies, and AI projects that directly align with the JD's requirements.
 4. Mention the candidate's personal AI Agent (shatadalpersonalassistent.vercel.app) as an example of their work.
 5. The cover letter MUST start with "Dear ${recipient}," and end exactly with the signature block:${locationInstructions}
 
@@ -2340,7 +2854,7 @@ Do NOT output any subject line, notes, intro, or wrap the cover letter in extra 
     try {
       const chatCompletion = await client.chat.completions.create({
         messages: [{ role: 'user', content: prompt }],
-        model: 'llama-3.1-8b-instant',
+        model: GROQ_MODEL,
         temperature: 0.4,
         max_tokens: 450,
       });
@@ -2359,19 +2873,19 @@ Do NOT output any subject line, notes, intro, or wrap the cover letter in extra 
   console.log(`[AI Outreach Engine] Falling back to standard template-based cover letter...`);
   const tailoredParagraph = await generateJDTailoredParagraph(postText);
 
-  let intro = `I came across your open requirements for a ${parsedInfo.roleTitle || 'Frontend Developer'} and wanted to share my profile for this position. I am a Senior Frontend Developer & UI Engineer with 5 years of experience specializing in building high-performance web applications using React, Next.js, and TypeScript.`;
+  let intro = `I came across your open requirements for a ${parsedInfo.roleTitle || 'Technical Lead / Frontend Developer'} and wanted to share my profile for this position. I am a Technical Team Lead & Senior Frontend Developer with 5 years of experience building high-performance web applications and AI agents using React, Next.js, TypeScript, Node.js, and Fastify.`;
   if (isAbroadLead) {
-    intro = `I came across your open requirements for a ${parsedInfo.roleTitle || 'Frontend Developer'} and wanted to share my profile. I am a Senior Frontend Developer & UI Engineer with 5 years of experience specializing in building high-performance web applications using React, Next.js, and TypeScript. I am specifically looking for remote opportunities from abroad / international remote roles and am comfortable working asynchronously across different time zones.`;
+    intro = `I came across your open requirements for a ${parsedInfo.roleTitle || 'Technical Lead / Frontend Developer'} and wanted to share my profile. I am a Technical Team Lead & Senior Frontend Developer with 5 years of experience building high-performance web applications and AI agents using React, Next.js, TypeScript, Node.js, and Fastify. I am specifically looking for remote opportunities from abroad / international remote roles and am comfortable working asynchronously across different time zones.`;
   }
 
-  return `Dear ${recipient},\n\nI hope this email finds you well.\n\n${intro}\n\n${tailoredParagraph}\n\nIn my previous roles, I have designed and delivered scalable student CRM systems, AI-powered resume builders, and browser-automation platforms. I specialize in web optimization, clean responsive UI design, and pixel-perfect implementation.\n\nI would love to connect and discuss how my expertise in modern frontend technologies can add value to your team. You can also interact with my personal AI agent at shatadalpersonalassistent.vercel.app to query my background directly.\n\nLooking forward to hearing from you.\n\nBest regards,\nShatadal Sundar Sinha\nEmail: shatadal17@gmail.com\nPhone: +91 70636 44658 / +91 93824 68250\nKolkata, West Bengal, India\nPersonal AI Agent: shatadalpersonalassistent.vercel.app`;
+  return `Dear ${recipient},\n\nI hope this email finds you well.\n\n${intro}\n\n${tailoredParagraph}\n\nIn my previous and current roles, I have led technical teams building employee tracking systems (SpectoSoft), AI interview screeners, WhatsApp AI marketplaces, student CRM systems, and autonomous browser-automation platforms. I specialize in scalable full-stack architecture, clean responsive UI design, and high-performance delivery.\n\nI would love to connect and discuss how my expertise in modern web technologies and technical leadership can add value to your team. You can also interact with my personal AI agent at shatadalpersonalassistent.vercel.app to query my background directly.\n\nLooking forward to hearing from you.\n\nBest regards,\nShatadal Sundar Sinha\nEmail: shatadal17@gmail.com\nPhone: +91 70636 44658 / +91 93824 68250\nKolkata, West Bengal, India\nPersonal AI Agent: shatadalpersonalassistent.vercel.app`;
 }
 
 // Connects to IMAP inbox to fetch all sender emails and their last received timestamp since 30 days ago
 async function getRecentRepliedSenders(config: any): Promise<Map<string, number>> {
   return new Promise((resolve) => {
     const senderMap = new Map<string, number>();
-    
+
     if (!config || !config.username || !config.password) {
       console.warn(`[IMAP Check] Missing credentials for IMAP check.`);
       return resolve(senderMap);
@@ -2412,10 +2926,10 @@ async function getRecentRepliedSenders(config: any): Promise<Map<string, number>
           return resolve(senderMap);
         }
 
-        // Search for emails in the last 30 days to check for replies
-        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        // Search for emails in the last 45 days (plenty of time to catch replies for follow-up cycles)
+        const fortyFiveDaysAgo = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
         const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        const imapDateStr = `${String(thirtyDaysAgo.getDate()).padStart(2, '0')}-${monthNames[thirtyDaysAgo.getMonth()]}-${thirtyDaysAgo.getFullYear()}`;
+        const imapDateStr = `${String(fortyFiveDaysAgo.getDate()).padStart(2, '0')}-${monthNames[fortyFiveDaysAgo.getMonth()]}-${fortyFiveDaysAgo.getFullYear()}`;
 
         imap.search([['SINCE', imapDateStr]], (searchErr, results) => {
           if (searchErr || !results || results.length === 0) {
@@ -2429,7 +2943,10 @@ async function getRecentRepliedSenders(config: any): Promise<Map<string, number>
             bodies: 'HEADER.FIELDS (FROM DATE)'
           };
 
-          const f = imap.fetch(results, fetchOptions);
+          // Limit fetch payload size to prevent rate limits or socket hang on large inboxes
+          const subset = results.slice(-500);
+          console.log(`[IMAP Check] Fetching headers for the latest ${subset.length} emails (out of ${results.length} total)...`);
+          const f = imap.fetch(subset, fetchOptions);
 
           f.on('message', (msg) => {
             msg.on('body', (stream) => {
@@ -2448,12 +2965,12 @@ async function getRecentRepliedSenders(config: any): Promise<Map<string, number>
                     dateVal = line.substring(5).trim();
                   }
                 }
-                
+
                 if (fromVal) {
                   const match = fromVal.match(/<([^>]+)>/) || fromVal.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
                   const email = match ? match[1].trim().toLowerCase() : fromVal.trim().toLowerCase();
                   const timestamp = dateVal ? new Date(dateVal).getTime() : Date.now();
-                  
+
                   const existingTime = senderMap.get(email) || 0;
                   if (timestamp > existingTime) {
                     senderMap.set(email, timestamp);
@@ -2465,6 +2982,9 @@ async function getRecentRepliedSenders(config: any): Promise<Map<string, number>
 
           f.once('error', (fetchErr) => {
             console.warn(`[IMAP Check] Fetch error:`, fetchErr.message);
+            clearTimeout(timeout);
+            imap.end();
+            resolve(senderMap);
           });
 
           f.once('end', () => {
@@ -2492,7 +3012,7 @@ async function getRecentRepliedSenders(config: any): Promise<Map<string, number>
 
 // Automatically triggers outreach emails for NEWLY collected leads only (this run)
 // Pass the set of emails found in this run — only those will be emailed, never old pending ones.
-async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
+export async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
   console.log(`\n[LinkedIn Feed Scouter] 📬 Starting automatic outreach for newly collected leads...`);
 
   const dataDir = path.join(__dirname, 'data');
@@ -2538,6 +3058,9 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
   // Filter out any invalid emails from the list of leads to clean up the DB
   const initialCount = leads.length;
   leads = leads.filter(l => {
+    // Keep profile leads intact in the database
+    if (l.leadType === 'profile') return true;
+
     const email = (l.email || '').trim().toLowerCase();
 
     // Reject empty
@@ -2562,6 +3085,13 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
     // Specific block for the buggy parsed email domain
     if (tld === 'we' && domain === 'odiin.we') return false;
 
+    // Validate domain labels (RFC 5321 compliance)
+    for (const label of domainParts) {
+      if (!label || label.startsWith('-') || label.endsWith('-') || !/^[a-zA-Z0-9-]+$/.test(label)) {
+        return false;
+      }
+    }
+
     return true;
   });
 
@@ -2574,15 +3104,9 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
     }
   }
 
-  // 3. OUTREACH GATE: Only run if scraper actually found new leads this run.
-  //    If scraper was broken (0 new leads) → don't email anyone.
-  //    If scraper found leads → email ALL pending leads (new ones + old ones never emailed).
-  if (!newLeadsThisRunEmails || newLeadsThisRunEmails.size === 0) {
-    console.log(`[LinkedIn Feed Scouter] ⛔ No new leads found this run — skipping outreach to avoid emailing on broken runs.`);
-    return;
-  }
-
-  console.log(`[LinkedIn Feed Scouter] ✅ ${newLeadsThisRunEmails.size} new lead(s) found this run — now emailing ALL pending leads (new + old uncontacted).`);
+  // Log new leads found this run
+  const newCount = newLeadsThisRunEmails ? newLeadsThisRunEmails.size : 0;
+  console.log(`[LinkedIn Feed Scouter] 📬 Processing outreach (New email leads found this run: ${newCount})...`);
 
   // Connect to IMAP to retrieve all email senders and their last email timestamp
   console.log(`[LinkedIn Feed Scouter] Checking inbox for recruiter replies before doing outreach...`);
@@ -2597,103 +3121,84 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
   }
 
   let leadsUpdated = false;
-  const COOLDOWN_DAYS = 15; // Set outreach cooldown to 15 days as requested by user
+  const COOLDOWN_DAYS = process.env.LEAD_DUPLICATE_COOLDOWN_DAYS !== undefined
+    ? parseInt(process.env.LEAD_DUPLICATE_COOLDOWN_DAYS)
+    : 15; // Set outreach cooldown to 15 days as requested by user
   const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
   const pendingLeads = leads
     .filter(l => {
-      // 1. If already emailed recently (< 10 days), it is NOT pending. Skip immediately!
-      if (l.emailedAt) {
-        const lastEmailed = new Date(l.emailedAt).getTime();
-        const ageMs = Date.now() - lastEmailed;
-        if (ageMs <= COOLDOWN_MS) {
-          return false;
-        }
+      // Do not attempt to send email outreach to profile leads (they don't have emails)
+      if (l.leadType === 'profile' || !(l.email || '').trim()) {
+        return false;
+      }
 
-        // 1b. If emailed > 10 days ago, but the recruiter replied after we emailed them,
-        // we must NOT email them again (skip permanently).
-        if (imapSuccess) {
-          const emailLower = (l.email || '').toLowerCase().trim();
-          if (repliedSenders.has(emailLower)) {
-            const replyTime = repliedSenders.get(emailLower) || 0;
-            if (replyTime > lastEmailed) {
-              console.log(`[LinkedIn Feed Scouter] ⏭ Skipping follow-up for ${l.email}: recruiter replied on ${new Date(replyTime).toISOString()}`);
-              return false;
-            }
-          }
-        } else {
-          // If IMAP failed, to be safe, we DO NOT send follow-up emails to already-emailed contacts
-          // to prevent double-emailing if they had replied. Only email brand new leads.
-          console.log(`[LinkedIn Feed Scouter] ⏭ Skipping follow-up for ${l.email} (IMAP check failed, skipping follow-up to prevent duplicate outreach)`);
+      // 0. BRAND NEW LEADS ONLY GUARD: Only send emails to newly collected leads in this run!
+      if (newLeadsThisRunEmails && newLeadsThisRunEmails.size > 0) {
+        const emailLower = (l.email || '').toLowerCase().trim();
+        if (!newLeadsThisRunEmails.has(emailLower)) {
           return false;
         }
+      }
+
+      // 1. STRICT NO-DUPLICATE GUARD: If already emailed once (emailedAt exists), NEVER send a duplicate email!
+      if (l.emailedAt) {
+        return false;
       }
 
       // 2. Failsafe check: only for leads that are actually eligible to be emailed
       const textLower = (l.postText || '').toLowerCase();
-      const isFrontendRole =
-        /\bfrontend\b/i.test(textLower) ||
-        /\bfront-end\b/i.test(textLower) ||
-        /\bfront\s+end\b/i.test(textLower) ||
-        /\breact\b/i.test(textLower) ||
-        /\bnext\.js\b/i.test(textLower) ||
-        /\bnextjs\b/i.test(textLower) ||
-        /\bui\s+developer\b/i.test(textLower) ||
-        /\bui\s+engineer\b/i.test(textLower);
-
-      // Webskitters block in failsafe
-      const isWebskitters = textLower.includes('webskitters') || (l.email || '').toLowerCase().includes('webskitters');
-      if (isWebskitters) {
-        if (l.emailedSubject !== 'Skipped: Webskitters') {
-          console.log(`[LinkedIn Feed Scouter] 🛑 Blocked Webskitters email: ${l.email}`);
+      const emailLower = (l.email || '').toLowerCase();
+      const compLower = (l.companyName || '').toLowerCase();
+      const authorLower = (l.authorName || '').toLowerCase();
+      // Block Webskitters & Klizo Solutions in failsafe
+      const isBlockedCompany = /webskitters?|klizo/i.test(`${textLower} ${emailLower} ${compLower} ${authorLower}`);
+      if (isBlockedCompany) {
+        if (l.emailedSubject !== 'Skipped: Blocked Company (Webskitters/Klizo)') {
+          console.log(`[LinkedIn Feed Scouter] 🛑 Blocked Webskitters / Klizo Solutions email: ${l.email}`);
           l.emailedAt = new Date().toISOString();
-          l.emailedSubject = 'Skipped: Webskitters';
+          l.emailedSubject = 'Skipped: Blocked Company (Webskitters/Klizo)';
           leadsUpdated = true;
         }
         return false;
       }
 
-      let isJavaOrPython = false;
-      if (isFrontendRole) {
-        // If it is a frontend role, only skip if it's primarily a backend/non-JS job
-        isJavaOrPython =
-          (/\bjava\b/i.test(textLower) && !/\bjavascript\b/i.test(textLower) && !/\breact\b/i.test(textLower)) ||
-          (/\bpython\b/i.test(textLower) && !/\breact\b/i.test(textLower)) ||
-          (/\bphp\b/i.test(textLower) && !/\breact\b/i.test(textLower));
-      } else {
-        // Full strict failsafe for non-frontend roles
-        isJavaOrPython =
-          (/\bjava\b/i.test(textLower) && !/\bjavascript\b/i.test(textLower)) ||
-          /\bpython\b/i.test(textLower) ||
-          /\bphp\b/i.test(textLower) ||
-          /\bqa\b/i.test(textLower) ||
-          /\btester\b/i.test(textLower) ||
-          /\btesting\b/i.test(textLower) ||
-          /\bdevops\b/i.test(textLower);
-      }
-
-      if (isJavaOrPython) {
-        if (l.emailedSubject !== 'Skipped: Backend/QA/DevOps') {
-          console.log(`[LinkedIn Feed Scouter] 🛑 Failsafe skipped emailing lead ${l.email} due to Java/Python/PHP/QA/DevOps keywords.`);
-          l.emailedAt = new Date().toISOString();
-          l.emailedSubject = 'Skipped: Backend/QA/DevOps';
-          leadsUpdated = true;
-        }
-        return false;
-      }
-
-      // 3. Allow emailing if never emailed, OR reset and re-email if > 10 days ago (and passed reply check above)
-      // Note: We DO NOT wipe l.emailedAt here anymore to prevent database loss if script stops mid-run.
+      // 3. Allow emailing if never emailed, OR reset and re-email if > 15 days ago (and passed reply check above)
       return true;
     })
     .sort((a: any, b: any) => {
-      // Kolkata leads first, then new leads from this run first, then old pending
-      const aKolkata = (a.isKolkataLead === true || /kolkata|calcutta|salt lake|sector v|rajarhat|new town|west bengal/i.test(a.location || '')) ? 0 : 1;
-      const bKolkata = (b.isKolkataLead === true || /kolkata|calcutta|salt lake|sector v|rajarhat|new town|west bengal/i.test(b.location || '')) ? 0 : 1;
-      if (aKolkata !== bKolkata) return aKolkata - bKolkata;
+      const getPriority = (lead: any) => {
+        const emailLower = (lead.email || '').toLowerCase().trim();
+        const isNewThisRun = newLeadsThisRunEmails && newLeadsThisRunEmails.has(emailLower);
+        const hasEmailed = !!lead.emailedAt;
+        const hasFailed = !!lead.outreachFailed;
 
-      const aNew = newLeadsThisRunEmails && newLeadsThisRunEmails.has((a.email || '').toLowerCase()) ? 0 : 1;
-      const bNew = newLeadsThisRunEmails && newLeadsThisRunEmails.has((b.email || '').toLowerCase()) ? 0 : 1;
-      return aNew - bNew;
+        if (!hasEmailed && !hasFailed) {
+          return isNewThisRun ? 0 : 1; // Brand new fresh leads (this run first, then previous runs)
+        }
+        if (hasFailed) {
+          return 2; // Failed leads
+        }
+        return 3; // Old duplicate/follow-up leads
+      };
+
+      const aPriority = getPriority(a);
+      const bPriority = getPriority(b);
+      if (aPriority !== bPriority) {
+        return aPriority - bPriority;
+      }
+
+      // Then within the same priority category, prioritize Kolkata (0) and Remote (1) leads over other locations (2)
+      const getLocationPriority = (lead: any) => {
+        const isKolkata = lead.isKolkataLead === true || /kolkata|calcutta|salt lake|sector v|rajarhat|new town|west bengal/i.test(lead.location || '') || /kolkata|calcutta|salt lake|sector v|rajarhat|new town/i.test(lead.postText || '');
+        if (isKolkata) return 0;
+        const isRemote = (lead.jobType || '').toLowerCase().includes('remote') || (lead.location || '').toLowerCase().includes('remote') || /remote|work from home|wfh/i.test(lead.postText || '');
+        if (isRemote) return 1;
+        return 2;
+      };
+
+      const aLocPriority = getLocationPriority(a);
+      const bLocPriority = getLocationPriority(b);
+      return aLocPriority - bLocPriority;
     });
 
   // If we marked any as skipped, save the file immediately
@@ -2709,16 +3214,31 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
     return;
   }
 
-  const kolkataCount = pendingLeads.filter((l: any) => l.isKolkataLead || /kolkata|calcutta|salt lake|west bengal/i.test(l.location || '')).length;
-  console.log(`[LinkedIn Feed Scouter] Found ${pendingLeads.length} lead(s) for outreach — 📍 ${kolkataCount} Kolkata leads (emailed first).`);
+  const freshNewCount = pendingLeads.filter((l: any) => !l.emailedAt && !l.outreachFailed).length;
+  const failedCount = pendingLeads.filter((l: any) => l.outreachFailed).length;
+  const followUpCount = pendingLeads.filter((l: any) => l.emailedAt && !l.outreachFailed).length;
 
-  // 4. Create SMTP Transporter
+  console.log(`[LinkedIn Feed Scouter] Found ${pendingLeads.length} lead(s) eligible for outreach:`);
+  console.log(`  🔥 ${freshNewCount} fresh new lead(s) (will be emailed FIRST)`);
+  if (failedCount > 0) {
+    console.log(`  ⚠️ ${failedCount} previously failed lead(s) (will be retried next)`);
+  }
+  if (followUpCount > 0) {
+    console.log(`  📋 ${followUpCount} older follow-up/duplicate lead(s) (will be emailed last)`);
+  }
+
+  // 4. Create SMTP Transporter with connection pooling to prevent "Too many login attempts" (454)
   let transporter;
   try {
     transporter = nodemailer.createTransport({
-      host: config.host,
+      pool: true,
+      maxConnections: 1,
+      maxMessages: 100,
+      rateLimit: 1,
+      rateDelta: 3000,
+      host: config.host || 'smtp.gmail.com',
       port: parseInt(config.port) || 465,
-      secure: !!config.secure,
+      secure: config.secure === undefined ? true : !!config.secure,
       auth: {
         user: config.username,
         pass: config.password
@@ -2752,21 +3272,31 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
   let sentCount = 0;
   for (const lead of pendingLeads) {
     try {
+      // 🛑 STRICT RESTRICTION: Never send emails to Webskitters or Klizo under any circumstance!
+      const isRestrictedCompany = /webskitters?|klizo/i.test(`${lead.email || ''} ${lead.companyName || ''} ${lead.postText || ''} ${lead.authorName || ''} ${lead.authorProfile || ''}`);
+      if (isRestrictedCompany) {
+        console.log(`[LinkedIn Feed Scouter] 🛑 HARD RESTRICTION: Skipped sending email to Webskitters / Klizo lead: ${lead.email}`);
+        lead.outreachFailed = true;
+        lead.outreachError = "Blocked: Strictly restricted company (Webskitters/Klizo)";
+        continue;
+      }
+
       const parsed = parseLeadPost(lead);
 
       // Dynamic Subject Line
       const subject = parsed.roleTitle && parsed.company && parsed.company !== 'Hiring Manager'
-        ? `Application for ${parsed.roleTitle} at ${parsed.company} - Shatadal Sundar Sinha`
+        ? `Application for ${parsed.roleTitle} at ${parsed.company} - Shatadal Sundar Sinha (Technical Team Lead)`
         : parsed.roleTitle
-          ? `Senior Frontend Developer Opportunity - ${parsed.roleTitle} - Shatadal Sundar Sinha`
-          : `Senior Frontend Developer Opportunity - Shatadal Sundar Sinha`;
+          ? `Technical Team Lead / Frontend Lead Opportunity - ${parsed.roleTitle} - Shatadal Sundar Sinha`
+          : `Technical Team Lead / Senior Frontend Developer Opportunity - Shatadal Sundar Sinha`;
 
       // Generate customized cover letter dynamically tailored by AI
       const coverLetter = await generateTailoredCoverLetter(lead.postText, parsed);
 
       const htmlContent = getGraphicOutreachTemplate(coverLetter);
 
-      console.log(`[LinkedIn Feed Scouter] ✉️ Sending auto-email to: ${lead.email} | Subject: "${subject}"...`);
+      const isFresh = newLeadsThisRunEmails && newLeadsThisRunEmails.has((lead.email || '').toLowerCase());
+      console.log(`[LinkedIn Feed Scouter] ✉️ Sending ${isFresh ? '🔥 FRESH' : '📋 OLD PENDING'} outreach email to: ${lead.email} | Subject: "${subject}"...`);
 
       await transporter.sendMail({
         from: fromAddress,
@@ -2777,10 +3307,18 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
       });
 
       // Update lead to reflect emailed status
+      if (lead.outreachFailed) {
+        lead.multipleOutreachReason = "Retry after delivery failure";
+      } else if (lead.emailedAt || (lead.emailCount && lead.emailCount >= 1)) {
+        lead.multipleOutreachReason = "Automatic 15-day follow-up outreach";
+      } else {
+        lead.multipleOutreachReason = undefined;
+      }
       lead.emailedAt = new Date().toISOString();
       lead.emailedSubject = subject;
       lead.outreachFailed = false;
       lead.outreachError = undefined;
+      lead.emailCount = (lead.emailCount || 0) + 1;
       sentCount++;
       processedCount++;
 
@@ -2796,9 +3334,22 @@ async function autoSendFeedOutreach(newLeadsThisRunEmails?: Set<string>) {
       // Safety delay to prevent spam flags
       await delay(2500);
     } catch (sendErr: any) {
-      console.error(`[LinkedIn Feed Scouter] ❌ Failed to send auto-email to ${lead.email}:`, sendErr.message);
+      const errMsg = sendErr.message || '';
+      console.error(`[LinkedIn Feed Scouter] ❌ Failed to send auto-email to ${lead.email}:`, errMsg);
+
+      // Failsafe for Gmail Daily Sending Limit Exceeded (550)
+      if (errMsg.includes('550-5.4.5') || errMsg.toLowerCase().includes('daily user sending limit exceeded')) {
+        console.warn(`[LinkedIn Feed Scouter] 🛑 Gmail Daily User Sending Limit Reached (550). Pausing email outreach until 24-hour quota resets.`);
+        lead.outreachFailed = false;
+        lead.outreachError = undefined;
+        try {
+          fs.writeFileSync(leadsFilePath, JSON.stringify(leads, null, 2), 'utf-8');
+        } catch (saveErr: any) { }
+        break; // Stop attempting to send remaining emails in this batch
+      }
+
       lead.outreachFailed = true;
-      lead.outreachError = sendErr.message || 'Unknown delivery failure';
+      lead.outreachError = errMsg || 'Unknown delivery failure';
       lead.emailedAt = undefined;
       lead.emailedSubject = undefined;
       processedCount++;
@@ -2864,6 +3415,16 @@ function extractEmails(text: string): string[] {
         if (domainParts.length >= 2) {
           const tld = domainParts[domainParts.length - 1].toLowerCase();
 
+          // Validate domain labels (RFC 5321 compliance)
+          let validLabels = true;
+          for (const label of domainParts) {
+            if (!label || label.startsWith('-') || label.endsWith('-') || !/^[a-zA-Z0-9-]+$/.test(label)) {
+              validLabels = false;
+              break;
+            }
+          }
+          if (!validLabels) continue;
+
           // Check if TLD is valid:
           // Either it is in our common TLD list, OR it does NOT start with a capital letter in the original text
           // (which would indicate a sentence boundary, e.g. "contact me @ John. We are...")
@@ -2884,7 +3445,23 @@ function extractEmails(text: string): string[] {
   return emails;
 }
 
-async function runLinkedInFeedScouter(page: any) {
+function extractPhonesFromText(text: string): string[] {
+  if (!text) return [];
+  const phones: string[] = [];
+  const phoneRegex = /(?:\+91[\s-]?)?[6789]\d{9}\b|(?:\+1[\s-]?)?\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}\b/g;
+  const matches = text.match(phoneRegex);
+  if (matches) {
+    for (const match of matches) {
+      const clean = match.replace(/[^\d+]/g, '');
+      if (clean.length >= 10 && !phones.includes(clean)) {
+        phones.push(clean);
+      }
+    }
+  }
+  return phones;
+}
+
+export async function runLinkedInFeedScouter(page: any, processedEmailsThisRun = new Set<string>()) {
   console.log('\n[LinkedIn Feed Scouter] Starting Home Feed scouting...');
   await updateAgentStatus(page, 'Navigating to LinkedIn Feed');
 
@@ -2895,9 +3472,9 @@ async function runLinkedInFeedScouter(page: any) {
   }
   await randomDelay(2000, 3500);
 
-  const loggedIn = await isLinkedInLoggedIn(page);
+  const loggedIn = await ensureLinkedInLoggedIn(page);
   if (!loggedIn) {
-    console.warn('[LinkedIn Feed Scouter] Not logged in to LinkedIn. Skipping feed scouter.');
+    console.warn('[LinkedIn Feed Scouter] Could not log in to LinkedIn. Skipping feed scouter.');
     return;
   }
 
@@ -2939,38 +3516,74 @@ async function runLinkedInFeedScouter(page: any) {
   // Dismiss any blocking modals/popups right away (e.g. premium overlays)
   await dismissLinkedInPostApplyModal(page);
 
-  // 🌐 Location-free search queries targeting core frontend/React/Next.js roles to maximize lead volume globally.
-  const searchQueries = [
-    'hiring React js',
-    'hiring Next js',
-    'hiring React developer',
-    'hiring Next.js developer',
-    'hiring Frontend developer',
-    'hiring UI developer',
-    'hiring React Frontend developer',
-    'hiring Nextjs developer',
-    'hiring Senior React developer',
-    'hiring Senior Frontend developer',
-    'hiring React Native developer',
-    'hiring NextJS developer',
-    'hiring Frontend engineer',
-    'hiring React engineer',
-    'hiring Next.js engineer',
-    'hiring UI engineer',
-    'hiring Senior UI developer',
-    'hiring Senior UI engineer',
-    'hiring Lead Frontend developer',
-    'hiring Lead React developer',
-    'hiring JavaScript developer',
-    'hiring TypeScript developer',
-    'hiring React JS developer',
-    'hiring Next JS developer',
-    'hiring Senior Frontend engineer',
-    'hiring Senior React engineer'
+  // 🌐 Location-targeted search queries:
+  // Strictly Kolkata (onsite/hybrid/remote OK) and Remote-only for outside
+  // Fully matched with updated CV: Technical Team Lead, Engineering Lead, Frontend Lead, Full Stack, React, Next, Angular, Node, AI
+  const searchQueries: string[] = [
+    // ── Leadership & Team Lead Roles (Kolkata & Remote) ──
+    'technical team lead kolkata',
+    'technical lead kolkata',
+    'tech lead kolkata',
+    'frontend lead kolkata',
+    'lead frontend developer kolkata',
+    'engineering lead kolkata',
+    'hiring technical lead kolkata',
+    'hiring tech lead kolkata',
+    'hiring frontend lead kolkata',
+    'technical team lead remote',
+    'technical lead remote',
+    'tech lead remote',
+    'frontend lead remote',
+    'lead frontend developer remote',
+    'lead react developer remote',
+    'full stack lead remote',
+    'engineering lead remote',
+    'technical lead remote hiring',
+
+    // ── Full Stack & Modern Stack Roles (Kolkata & Remote) ──
+    'full stack developer kolkata',
+    'full stack lead kolkata',
+    'full stack developer remote',
+    'full stack engineer remote',
+    'mern developer kolkata',
+    'node js developer remote',
+    'fastify developer remote',
+
+    // ── AI Agent & Automation Roles ──
+    'ai agent developer remote',
+    'browser automation remote',
+    'playwright developer remote',
+    'ai engineer remote',
+
+    // ── Senior Frontend & Core Stack (Kolkata) ──
+    'senior frontend developer kolkata',
+    'senior react developer kolkata',
+    'nextjs developer kolkata',
+    'angular developer kolkata',
+    'hiring react kolkata',
+    'hiring frontend kolkata',
+    'hiring nextjs kolkata',
+    'react developer kolkata',
+    'frontend developer kolkata',
+    'ui developer kolkata',
+
+    // ── Senior Frontend & Core Stack (Remote) ──
+    'senior frontend developer remote',
+    'senior react developer remote',
+    'senior nextjs developer remote',
+    'next.js developer remote',
+    'react remote hiring',
+    'nextjs remote hiring',
+    'frontend remote hiring',
+    'react developer remote',
+    'frontend developer remote',
+    'angular developer remote',
+    'react developer work from home',
+    'frontend developer wfh'
   ];
 
-  // ✅ datePosted="past-week" = Past Week | sortBy="date_posted" = newest posts FIRST (more data pool)
-  const DATE_FILTER = 'datePosted=%22past-week%22&sortBy=%22date_posted%22';
+  // ✅ Sort by newest posts FIRST
+  const DATE_FILTER = 'sortBy=%22date_posted%22';
 
   const stateFilePath = path.join(__dirname, 'data', 'scouter_state.json');
   let currentQueryIndex = 0;
@@ -2988,15 +3601,15 @@ async function runLinkedInFeedScouter(page: any) {
   }
 
   let lastQuerySwitchTime = 0;
-  // Rotate query every 120 seconds (2 minutes) — faster rotation = more query variety = more unique posts
-  const QUERY_DURATION = 120 * 1000;
+  // ✅ FIX: Stay on each query for 3 full minutes — enough time to scroll properly
+  // and collect posts before switching. 35 seconds was too fast.
+  const QUERY_DURATION = parseInt(process.env.FEED_QUERY_DURATION_SECONDS || '180') * 1000;
 
   // Stalled feed detection variables
   let forceQuerySwitch = false;
   let lastDebugSaveTime = 0;
+  let consecutiveStalledLoops = 0;
 
-  // Track emails processed in this run to prevent duplicates
-  const processedEmailsThisRun = new Set<string>();
   // Track seen post text fingerprints to skip duplicate posts
   const seenPostFingerprints = new Set<string>();
 
@@ -3049,12 +3662,15 @@ async function runLinkedInFeedScouter(page: any) {
     'west bengal', 'wb'
   ];
 
-  const baseDuration = process.env.FEED_SCOUTER_DURATION
+  const totalDuration = process.env.FEED_SCOUTER_DURATION
     ? parseInt(process.env.FEED_SCOUTER_DURATION) * 60 * 1000
-    : 25 * 60 * 1000; // Default to 25 minutes per run session
+    : 30 * 60 * 1000; // Default to 30 minutes per run session
+  // ✅ FIX: Use the full duration for LinkedIn Feed — no time reserved for Google Search
+  // (Google Search runs separately via its own button/portal)
+  const baseDuration = totalDuration;
   const MAX_EXTENSION_MS = 5 * 60 * 1000; // Auto-extend up to 5 extra minutes if target not met
   let duration = baseDuration;
-  const TARGET_LEADS = parseInt(process.env.FEED_SCOUTER_TARGET_LEADS || '50');
+  const TARGET_LEADS = parseInt(process.env.FEED_SCOUTER_TARGET_LEADS || '100');
   let totalNewLeadsThisRun = 0;
   const startTime = Date.now();
   let loopCount = 0;
@@ -3062,9 +3678,13 @@ async function runLinkedInFeedScouter(page: any) {
   // Track profile URLs processed in this run to prevent duplicate profile leads
   const processedProfilesThisRun = new Set<string>();
 
-  console.log(`[LinkedIn Feed Scouter] ✅ Turbo scouter started — Dual-track (email+profile) + Fast scroll + Target: ${TARGET_LEADS} leads. Running ${Math.round(duration / 60000)} minutes.`);
+  console.log(`[LinkedIn Feed Scouter] ✅ Human-like Scouter started — Dual-track (email+profile) + Safety Guards + Target: ${TARGET_LEADS} leads/run (Daily limit: ${MAX_DAILY_LEADS_LIMIT}). Running ${Math.round(duration / 60000)} minutes.`);
 
   while (Date.now() - startTime < duration) {
+    if (isDailyLeadQuotaReached()) {
+      console.log('[LinkedIn Feed Scouter] 🛑 Daily lead limit reached (500/day cap). Safely stopping feed scouter session.');
+      break;
+    }
     loopCount++;
     const minutesLeft = Math.ceil((duration - (Date.now() - startTime)) / 60000);
     console.log(`[LinkedIn Feed Scouter] Loop #${loopCount} | Time remaining: ~${minutesLeft}m | Leads DB: ${seenPostFingerprints.size} unique posts seen`);
@@ -3075,24 +3695,42 @@ async function runLinkedInFeedScouter(page: any) {
     const timeSinceSwitch = Date.now() - lastQuerySwitchTime;
 
     if (!isSearchPage || timeSinceSwitch >= QUERY_DURATION || forceQuerySwitch) {
-      const baseQuery = searchQueries[currentQueryIndex];
-      // Rotate through suffixes to find different post patterns containing emails
-      const suffixes = ['email', 'gmail.com', 'careers', 'send cv', 'share resume'];
-      const suffix = suffixes[currentQueryIndex % suffixes.length];
-      const query = `${baseQuery} ${suffix}`;
-      console.log(`[LinkedIn Feed Scouter] 🔍 Query ${currentQueryIndex + 1}/${searchQueries.length}: "${query}"`);
-      await updateAgentStatus(page, `Scouting: ${baseQuery.substring(0, 30)}...`);
+      const query = searchQueries[currentQueryIndex % searchQueries.length];
+      console.log(`[LinkedIn Feed Scouter] 🔍 Safe Query Switch ${currentQueryIndex + 1}/${searchQueries.length}: "${query}"`);
+
+      // Enforce mandatory safety pause between query switches (at least 8-14 seconds)
+      if (lastQuerySwitchTime > 0 && timeSinceSwitch < 12000) {
+        const remainingPause = Math.max(8000, 12000 - timeSinceSwitch);
+        console.log(`[LinkedIn Feed Scouter] 🛡️ Safety Guard: Pausing ${(remainingPause / 1000).toFixed(1)}s before query switch...`);
+        await updateAgentStatus(page, `Safety pause (${(remainingPause / 1000).toFixed(1)}s)`);
+        await delay(remainingPause);
+      }
 
       // Reset progress flags on query switch
       forceQuerySwitch = false;
+      consecutiveStalledLoops = 0;
 
       try {
-        const searchUrl = `https://www.linkedin.com/search/results/content/?${DATE_FILTER}&keywords=${encodeURIComponent(query)}`;
-        await page.goto(searchUrl, { waitUntil: 'domcontentloaded' });
+        if (page.isClosed()) {
+          console.log('[LinkedIn Feed Scouter] 🔄 Tab was closed/crashed. Creating fresh browser page...');
+          page = await page.context().newPage();
+        }
+
+        if (!(await isLinkedInLoggedIn(page))) {
+          console.log('[LinkedIn Feed Scouter] 🔑 Login session lost. Restoring LinkedIn login...');
+          const ok = await ensureLinkedInLoggedIn(page);
+          if (!ok) {
+            console.error('[LinkedIn Feed Scouter] Login restoration failed. Pausing scouter cycle.');
+            return;
+          }
+        }
+
+        // Execute stealth human search typing or safe navigation
+        await humanPerformLinkedInSearch(page, query, DATE_FILTER);
 
         // Wait for results list to render on the page
         const resultsSelector = '.reusable-search__entity-result-list, .reusable-search__result-container, .feed-shared-update-v2, [data-chameleon-result-urn], .search-results-container, [data-testid="expandable-text-box"], [componentkey*="feed-commentary"]';
-        await page.waitForSelector(resultsSelector, { state: 'attached', timeout: 5000 }).catch(() => {
+        await page.waitForSelector(resultsSelector, { state: 'attached', timeout: 6000 }).catch(() => {
           console.log('[LinkedIn Feed Scouter] ⚠️ Timeout waiting for search results list to load.');
         });
         await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => { });
@@ -3107,88 +3745,46 @@ async function runLinkedInFeedScouter(page: any) {
         }
       } catch (err: any) {
         console.warn(`[LinkedIn Feed Scouter] Navigation warning: ${err.message}`);
+        if (err.message.includes('crashed') || err.message.includes('closed') || err.message.includes('target')) {
+          console.log('[LinkedIn Feed Scouter] 🩹 Recovering from tab crash. Re-creating browser page...');
+          try {
+            const ctx = page.context();
+            if (!page.isClosed()) await page.close().catch(() => { });
+            page = await ctx.newPage();
+            await humanPerformLinkedInSearch(page, query, DATE_FILTER);
+          } catch (recErr: any) {
+            console.warn(`[LinkedIn Feed Scouter] Tab recovery warning:`, recErr.message);
+          }
+        }
       }
-      await randomDelay(1500, 2000);
+      await randomDelay(800, 1500);
       continue;
     }
 
     await updateAgentStatus(page, `Scouting (~${minutesLeft}m left)`);
 
+    // ✅ Detect "No results found" on screen and force immediate query switch
+    const isNoResults = await page.evaluate(() => {
+      const text = document.body.innerText || '';
+      return text.includes('No results found') || text.includes('No matching posts found') || text.includes('Try removing filters or rephrasing');
+    }).catch(() => false);
+
+    if (isNoResults) {
+      console.log(`[LinkedIn Feed Scouter] ⚠️ "No results found" detected on page. Switching to next search query immediately...`);
+      forceQuerySwitch = true;
+      lastQuerySwitchTime = 0;
+      await delay(1200);
+      continue;
+    }
+
+    const fingerprintsBeforeLoop = seenPostFingerprints.size;
+
     // ─── STEP 1: Modal dismiss ──────────────────────────────────────────────────
     await dismissLinkedInPostApplyModal(page);
 
-    // ─── STEP 2: Quick scroll down to load all posts on the current page ────────
-    console.log('[LinkedIn Feed Scouter] ⚡ Smooth fast-scrolling to load all posts on the page...');
-    try {
-      // 1. Center the mouse over the viewport
-      const viewport = page.viewportSize();
-      if (viewport) {
-        await page.mouse.move(viewport.width / 2, viewport.height / 2).catch(() => { });
-      }
-
-      // 2. Focus body to receive scroll events
-      await page.locator('body').first().focus().catch(() => { });
-
-      // Unlock layout scroll properties to bypass any modal/hidden overflow locks
-      await page.evaluate(`
-        (function() {
-          var unlock = function(el) {
-            if (!el) return;
-            el.style.setProperty('overflow', 'auto', 'important');
-            el.style.setProperty('overflow-y', 'auto', 'important');
-            el.style.setProperty('position', 'static', 'important');
-            el.style.setProperty('height', 'auto', 'important');
-          };
-          unlock(document.body);
-          unlock(document.documentElement);
-          unlock(document.querySelector('.scaffold-layout'));
-          unlock(document.querySelector('.scaffold-layout__inner'));
-        })()
-      `);
-
-      // Quick scroll sequence using multiple channels (Optimized for faster infinite scrolling)
-      for (let s = 0; s < 15; s++) {
-        await page.evaluate(`
-          (function() {
-            window.scrollBy(0, 2000);
-            if (document.scrollingElement) {
-              document.scrollingElement.scrollTop += 2000;
-            }
-
-            var containers = [
-              '.scaffold-layout__list',
-              '.jobs-search-results-list',
-              '.search-results-container',
-              'ul.reusable-search__entity-result-list',
-              '[data-testid="search-results-list"]'
-            ];
-            for (var i = 0; i < containers.length; i++) {
-              var el = document.querySelector(containers[i]);
-              if (el) {
-                el.scrollBy(0, 1500);
-                el.scrollTop += 1500;
-              }
-            }
-
-            var posts = Array.from(document.querySelectorAll('[data-testid="expandable-text-box"], [componentkey*="feed-commentary"], .update-components-text'));
-            if (posts.length > 0) {
-              var lastPost = posts[posts.length - 1];
-              if (lastPost && lastPost.scrollIntoView) {
-                lastPost.scrollIntoView({ block: 'end', behavior: 'smooth' });
-              }
-            }
-          })()
-        `).catch(function() { });
-
-        // D. Native keyboard and mouse wheel fallbacks
-        await page.keyboard.press('PageDown').catch(() => { });
-        await page.mouse.wheel(0, 1500).catch(() => { });
-
-        await page.waitForTimeout(100); // 100ms delay to let browser render
-      }
-    } catch (scrollErr: any) {
-      console.warn(`[LinkedIn Feed Scouter] Scroll logic failed:`, scrollErr.message);
-    }
+    // ─── STEP 2: Human-like smooth scrolling to load posts naturally ─────────────
+    console.log('[LinkedIn Feed Scouter] 👤 Human-like smooth scrolling & reading posts...');
+    await humanLinkedInScroll(page, 2200);
 
     // ─── STEP 3: Expand ALL "see more" buttons ─────────────────────────────────
     const expandedCount = await page.evaluate(() => {
@@ -3341,7 +3937,9 @@ async function runLinkedInFeedScouter(page: any) {
       postText: string;
       postTextLower: string;
       emailsMatched: string[];
+      phonesMatched: string[];
       hasEmails: boolean;
+      hasPhones: boolean;
       isKolkataLead: boolean;
       isAbroadLead: boolean;
       location: string;
@@ -3366,18 +3964,21 @@ async function runLinkedInFeedScouter(page: any) {
 
         const postTextLower = postText.toLowerCase();
         const emailsMatched = extractEmails(postText);
+        const phonesMatched = extractPhonesFromText(postText);
         const hasEmails = emailsMatched && emailsMatched.length > 0;
-        const hasProfileUrl = !!(post.authorProfile && post.authorProfile.includes('/in/'));
+        const hasPhones = phonesMatched && phonesMatched.length > 0;
 
-        // Must have EITHER emails or a valid profile URL to be a useful lead
-        if (!hasEmails && !hasProfileUrl) continue;
+        // 🛑 MANDATORY USER DIRECTIVE: EITHER Email OR Mobile Number MUST be present to store a new lead!
+        if (!hasEmails && !hasPhones) continue;
 
-        const isWebskitters = postTextLower.includes('webskitters') ||
-          (hasEmails && emailsMatched.some(email => email.toLowerCase().includes('webskitters'))) ||
-          (post.authorName || '').toLowerCase().includes('webskitters');
+        const isBlockedCompany = /webskitters?|klizo/i.test(postTextLower) ||
+          (hasEmails && emailsMatched.some(email => /webskitters?|klizo/i.test(email))) ||
+          /webskitters?|klizo/i.test(post.authorName || '') ||
+          /webskitters?|klizo/i.test(post.authorHeadline || '') ||
+          /webskitters?|klizo/i.test(post.authorProfile || '');
 
-        if (isWebskitters) {
-          console.log(`[LinkedIn Feed Scouter] 🛑 Blocked/skipped Webskitters post: "${post.authorName}"`);
+        if (isBlockedCompany) {
+          console.log(`[LinkedIn Feed Scouter] 🛑 STRICT RESTRICTION: Blocked/skipped Webskitters / Klizo post: "${post.authorName}"`);
           continue;
         }
 
@@ -3419,24 +4020,26 @@ async function runLinkedInFeedScouter(page: any) {
           (hasEmails && emailsMatched.some(e => /hr|career|job|hire|recruit|talent/i.test(e)));
         const matchesTech = techKeywords.some(k => postTextLower.includes(k));
 
-        const isFrontendLeaning = [
-          'react', 'react.js', 'reactjs', 'next.js', 'nextjs',
+        const isTargetSkillLeaning = [
+          'react', 'react.js', 'reactjs', 'next.js', 'nextjs', 'angular',
           'frontend', 'front-end', 'front end',
-          'ui developer', 'ui engineer', 'javascript', 'typescript', 'js'
+          'ui developer', 'ui engineer', 'javascript', 'typescript', 'js',
+          'technical lead', 'tech lead', 'team lead', 'engineering lead', 'frontend lead',
+          'full stack', 'fullstack', 'node', 'fastify', 'ai agent'
         ].some(k => postTextLower.includes(k));
 
         // ✅ DUAL-TRACK KEYWORD GATES:
-        // Track A (email leads): isHiring && matchesTech (AI will validate frontend match)
-        // Track B (profile leads): (isHiring || matchesTech) && isFrontendLeaning (must be frontend-related)
+        // Track A (email leads): isHiring && matchesTech (AI will validate skillset match)
+        // Track B (profile leads): (isHiring || matchesTech) && isTargetSkillLeaning
         if (hasEmails) {
-          if (!isHiring || !matchesTech) {
+          if (!isHiring && !matchesTech) {
             console.log(`[LinkedIn Feed Scouter] ↩ Email lead keyword mismatch (Hiring:${isHiring} Tech:${matchesTech}) — "${post.authorName}"`);
             continue;
           }
         } else {
-          // Profile lead — looser entry but MUST be frontend
-          if (!(isHiring || matchesTech) || !isFrontendLeaning) {
-            console.log(`[LinkedIn Feed Scouter] ↩ Profile lead keyword mismatch (Hiring:${isHiring} Tech:${matchesTech} Frontend:${isFrontendLeaning}) — "${post.authorName}"`);
+          // Profile lead — must match core CV target skillset
+          if (!(isHiring || matchesTech) || !isTargetSkillLeaning) {
+            console.log(`[LinkedIn Feed Scouter] ↩ Profile lead keyword mismatch (Hiring:${isHiring} Tech:${matchesTech} TargetSkills:${isTargetSkillLeaning}) — "${post.authorName}"`);
             continue;
           }
         }
@@ -3509,23 +4112,32 @@ async function runLinkedInFeedScouter(page: any) {
         const tempLeadForMatch = { postText, companyName, email: (hasEmails ? emailsMatched[0] : '') || '', authorName: post.authorName, isAbroadLead };
         const parsedInfo = parseLeadPost(tempLeadForMatch);
 
-        if (isAbroadLead && jobType !== 'Remote') {
-          console.log(`[LinkedIn Feed Scouter] ↩ Skipped abroad lead "${post.authorName}" because it is not remote (Job Type: ${jobType})`);
+        const isRemoteJob = jobType === 'Remote' ||
+          postTextLower.includes('remote') ||
+          postTextLower.includes('work from home') ||
+          postTextLower.includes('wfh') ||
+          postTextLower.includes('work-from-home') ||
+          postTextLower.includes('anywhere');
+
+        // User directive: Kolkata location can be On-site, Hybrid, or Remote.
+        // Outside Kolkata MUST be strictly Remote only!
+        if (!isKolkataLead && !isRemoteJob) {
+          console.log(`[LinkedIn Feed Scouter] ↩ Skipped outside-Kolkata non-remote lead "${post.authorName}" (Location: ${location}, Type: ${jobType}). Rule: Outside Kolkata must be Remote only.`);
           continue;
         }
 
-        const leadLabel = hasEmails ? `📧 emails: ${emailsMatched.join(', ')}` : `👤 profile: ${profileUrl || post.authorProfile}`;
-        console.log(`[LinkedIn Feed Scouter] ${hasEmails ? '📧' : '👤'} Candidate: "${post.authorName}" | ${leadLabel}${isKolkataLead ? ' 📍 KOLKATA' : ''}${isAbroadLead ? ' ✈️ ABROAD' : ''}`);
-        candidatePosts.push({ post, postText, postTextLower, emailsMatched, hasEmails, isKolkataLead, isAbroadLead, location, jobType, companyName, profileUrl, parsedInfo });
+        const leadLabel = hasEmails ? `📧 emails: ${emailsMatched.join(', ')}` : `📞 phone: ${phonesMatched.join(', ')}`;
+        console.log(`[LinkedIn Feed Scouter] ${hasEmails ? '📧' : '📞'} Candidate: "${post.authorName}" | ${leadLabel}${isKolkataLead ? ' 📍 KOLKATA' : ''}${isAbroadLead ? ' ✈️ ABROAD' : ''}`);
+        candidatePosts.push({ post, postText, postTextLower, emailsMatched, phonesMatched, hasEmails, hasPhones, isKolkataLead, isAbroadLead, location, jobType, companyName, profileUrl, parsedInfo });
       } catch {
         // Suppress individual card errors
       }
     }
 
     if (candidatePosts.length > 0) {
-      // Split candidates into email leads (Track A — need AI check) and profile leads (Track B — skip AI)
+      // Split candidates into email leads (Track A — need AI check) and phone leads (Track B)
       const emailCandidates = candidatePosts.filter(c => c.hasEmails);
-      const profileCandidates = candidatePosts.filter(c => !c.hasEmails);
+      const phoneCandidates = candidatePosts.filter(c => !c.hasEmails && c.hasPhones);
 
       // ─── Track A: Email leads with AI verification ─────────────────────────────
       if (emailCandidates.length > 0) {
@@ -3549,6 +4161,7 @@ async function runLinkedInFeedScouter(page: any) {
 
             const lead: FeedLead = {
               email: emailClean,
+              phone: c.phonesMatched && c.phonesMatched.length > 0 ? c.phonesMatched[0] : undefined,
               postText: c.postText.substring(0, 1200),
               authorName: c.post.authorName || 'Recruiter',
               authorProfile: c.profileUrl || '',
@@ -3567,20 +4180,23 @@ async function runLinkedInFeedScouter(page: any) {
               newLeadsThisLoop++;
               totalNewLeadsThisRun++;
               console.log(`[LinkedIn Feed Scouter] ✅ EMAIL Lead #${totalNewLeadsThisRun}: ${emailClean}${c.isKolkataLead ? ' 📍 Kolkata' : ''}`);
+              await checkBatchCooldown(totalNewLeadsThisRun, page);
             }
           }
         }
       }
 
-      // ─── Track B: Profile leads — NO AI check, just local keyword match ────────
-      if (profileCandidates.length > 0) {
-        console.log(`[LinkedIn Feed Scouter] 👤 Saving ${profileCandidates.length} profile leads (no AI check)...`);
-        for (const c of profileCandidates) {
+      // ─── Track B: Phone leads (No email, but contains verified mobile number) ────
+      if (phoneCandidates.length > 0) {
+        console.log(`[LinkedIn Feed Scouter] 📞 Saving ${phoneCandidates.length} phone leads...`);
+        for (const c of phoneCandidates) {
+          const phone = c.phonesMatched[0];
           const profileKey = (c.profileUrl || '').split('?')[0].toLowerCase();
           if (!profileKey || processedProfilesThisRun.has(profileKey)) continue;
 
           const lead: FeedLead = {
-            email: '',  // No email for profile leads
+            email: '',
+            phone: phone,
             postText: c.postText.substring(0, 1200),
             authorName: c.post.authorName || 'Recruiter',
             authorProfile: c.profileUrl || '',
@@ -3599,6 +4215,7 @@ async function runLinkedInFeedScouter(page: any) {
             newLeadsThisLoop++;
             totalNewLeadsThisRun++;
             console.log(`[LinkedIn Feed Scouter] ✅ PROFILE Lead #${totalNewLeadsThisRun}: ${c.post.authorName} (${c.profileUrl})${c.isKolkataLead ? ' 📍 Kolkata' : ''}`);
+            await checkBatchCooldown(totalNewLeadsThisRun, page);
           }
         }
       }
@@ -3606,22 +4223,41 @@ async function runLinkedInFeedScouter(page: any) {
 
     console.log(`[LinkedIn Feed Scouter] Loop #${loopCount} complete — ${newLeadsThisLoop} new lead(s) this loop | Total this run: ${totalNewLeadsThisRun}/${TARGET_LEADS} target`);
 
-    // ─── STEP 6: IMMEDIATE PAGINATION TO NEXT PAGE ─────────────────────────────
+    const newFingerprintsThisLoop = seenPostFingerprints.size - fingerprintsBeforeLoop;
+    if (newFingerprintsThisLoop === 0 || newLeadsThisLoop === 0) {
+      consecutiveStalledLoops++;
+      console.log(`[LinkedIn Feed Scouter] ℹ️ 0 new leads loaded on this scroll tick (${consecutiveStalledLoops} tick(s)). Continuing human scrolling...`);
+      // NOTE: Fast-forwarding search query on 0 leads has been REMOVED to protect LinkedIn account from rapid URL queries.
+    } else {
+      consecutiveStalledLoops = 0;
+    }
+
+    // ─── PERIODIC HUMAN DISTRACTION / COFFEE BREAK (Every 5 loops ~3-5 mins) ────────
+    if (loopCount > 0 && loopCount % 5 === 0) {
+      const breakSec = Math.floor(Math.random() * 25) + 20; // 20s - 45s pause
+      console.log(`\n[LinkedIn Human Engine] ☕ Human distraction pause (${breakSec}s) to break continuous scraping pattern...`);
+      await updateAgentStatus(page, `Coffee break (${breakSec}s pause)`);
+      await delay(breakSec * 1000);
+    }
+
+    // ─── STEP 6: HUMANIZED PAGINATION TO NEXT PAGE ─────────────────────────────
     const nextButton = page.locator('button.artdeco-pagination__button--next, a.artdeco-pagination__button--next, [aria-label="Next"]').first();
     if (await nextButton.count() > 0 && await nextButton.isEnabled() && await nextButton.isVisible()) {
-      console.log('[LinkedIn Feed Scouter] ➡️ Clicking "Next" pagination button immediately...');
+      console.log('[LinkedIn Feed Scouter] ➡️ Human pre-click pause before clicking "Next" pagination button...');
+      await delay(Math.floor(Math.random() * 600) + 600);
       await nextButton.scrollIntoViewIfNeeded().catch(() => { });
 
       try {
         await Promise.all([
-          page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => { }),
+          page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => { }),
           humanClick(page, nextButton)
         ]);
 
         const resultsSelector = '.reusable-search__entity-result-list, .reusable-search__result-container, .feed-shared-update-v2, [data-chameleon-result-urn], [data-testid="expandable-text-box"], [componentkey*="feed-commentary"]';
-        await page.waitForSelector(resultsSelector, { state: 'attached', timeout: 4000 }).catch(() => { });
-        await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => { });
-        console.log('[LinkedIn Feed Scouter] ✅ Navigation to next page successful.');
+        await page.waitForSelector(resultsSelector, { state: 'attached', timeout: 5000 }).catch(() => { });
+        await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => { });
+        console.log('[LinkedIn Feed Scouter] ✅ Navigation to next page successful. Human eyes reading top of page...');
+        await delay(Math.floor(Math.random() * 2000) + 2000);
       } catch (navErr: any) {
         console.warn(`[LinkedIn Feed Scouter] Navigation to next page failed or timed out: ${navErr.message}`);
       }
@@ -3629,17 +4265,17 @@ async function runLinkedInFeedScouter(page: any) {
       console.log('[LinkedIn Feed Scouter] 🔄 Infinite scroll page / No active "Next" button. Continuing to scroll and scan current query.');
     }
 
-    await delay(50); // Reduced from 150ms for faster throughput
+    await delay(Math.floor(Math.random() * 500) + 300);
     await closeExtraTabs(page.context());
 
     // ─── TARGET ENFORCEMENT: Auto-extend if target not met ──────────────────────
     const elapsed = Date.now() - startTime;
     const timeRemaining = duration - elapsed;
-    if (timeRemaining < 30000 && totalNewLeadsThisRun < TARGET_LEADS && duration < baseDuration + MAX_EXTENSION_MS) {
+    if (timeRemaining < 30000 && processedEmailsThisRun.size < TARGET_LEADS && duration < baseDuration + MAX_EXTENSION_MS) {
       const extensionMs = Math.min(3 * 60 * 1000, MAX_EXTENSION_MS - (duration - baseDuration)); // Extend by 3 minutes at a time
       if (extensionMs > 0) {
         duration += extensionMs;
-        console.log(`[LinkedIn Feed Scouter] ⏰ TARGET NOT MET (${totalNewLeadsThisRun}/${TARGET_LEADS}). Auto-extending by ${Math.round(extensionMs / 60000)}m. New deadline: ${Math.round(duration / 60000)}m total.`);
+        console.log(`[LinkedIn Feed Scouter] ⏰ TARGET NOT MET (${processedEmailsThisRun.size}/${TARGET_LEADS} email leads). Auto-extending by ${Math.round(extensionMs / 60000)}m. New deadline: ${Math.round(duration / 60000)}m total.`);
       }
     }
   }
@@ -3656,135 +4292,1084 @@ async function runLinkedInFeedScouter(page: any) {
 
   await updateAgentStatus(page, `Feed Done: ${totalNewLeadsThisRun} leads`);
 
+  // Note: Outreach is now executed at the main pipeline level to ensure it runs even on failures.
+}
+
+// ─── SYNTHETIC EMAIL GENERATOR ─────────────────────────────────────────────
+// Generates likely recruiter/HR email patterns from a company domain
+function generateCompanyEmails(companyDomain: string): string[] {
+  const d = companyDomain.toLowerCase().trim();
+  if (!d || d.length < 4 || d.includes('example') || d.includes('schema') || d.includes('domain.com')) return [];
+  // Skip major job-board domains — these are NOT company emails
+  const blacklistedDomains = [
+    'greenhouse.io', 'lever.co', 'ashbyhq.com', 'workable.com', 'bamboohr.com',
+    'recruiterbox.com', 'breezy.hr', 'workday.com', 'successfactors.com', 'icims.com',
+    'jobvite.com', 'smartrecruiters.com', 'taleo.net', 'oracle.com', 'sap.com',
+    'remotive.com', 'jobicy.com', 'arbeitnow.com', 'remoteok.com', 'wellfound.com',
+    'angellist.com', 'themuse.com', 'adzuna.com', 'hacker.news', 'ycombinator.com',
+    'linkedin.com', 'indeed.com', 'glassdoor.com', 'naukri.com', 'instahyre.com',
+    'google.com', 'microsoft.com', 'apple.com', 'amazon.com', 'meta.com'
+  ];
+  if (blacklistedDomains.some(bl => d.includes(bl))) return [];
+  const prefixes = ['careers', 'hr', 'jobs', 'hiring', 'talent', 'recruit', 'people'];
+  return prefixes.map(p => `${p}@${d}`);
+}
+
+// Check if we already ADDED a synthetic lead for a company domain recently (2-day cooldown).
+// NOTE: The 15-day email re-contact cooldown is enforced separately in saveFeedLead().
+// This shorter 2-day cooldown prevents generating duplicate synthetic leads within the same run window.
+function isCompanyDomainRecentlyContacted(domain: string): boolean {
   try {
-    await autoSendFeedOutreach(processedEmailsThisRun);
-  } catch (outreachErr: any) {
-    console.error(`[LinkedIn Feed Scouter] Auto outreach failed:`, outreachErr.message);
+    const filePath = path.join(__dirname, 'data', 'feed_leads.json');
+    if (!fs.existsSync(filePath)) return false;
+    const leads: FeedLead[] = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const DOMAIN_COOLDOWN_MS = 2 * 24 * 60 * 60 * 1000; // 2 days — only prevents synthetic duplicates within 48h
+    const domainLower = domain.toLowerCase();
+    return leads.some(l => {
+      if (!(l.email || '').includes('@')) return false;
+      const emailDomain = l.email.split('@')[1]?.toLowerCase();
+      if (emailDomain !== domainLower) return false;
+      const extractedTime = new Date(l.extractedAt || 0).getTime();
+      return (Date.now() - extractedTime) < DOMAIN_COOLDOWN_MS;
+    });
+  } catch { return false; }
+}
+
+// ─── HACKER NEWS WHO'S HIRING SCRAPER ────────────────────────────────────────
+// Fetches the latest monthly "Ask HN: Who is hiring?" threads and extracts recruiter emails
+async function runHackerNewsHiringScraper(processedEmailsThisRun = new Set<string>()): Promise<void> {
+  console.log('\n[HN Hiring] 🔍 Fetching Hacker News "Who is Hiring?" threads...');
+  try {
+    const apiContext = await request.newContext();
+
+    // Step 1: Search by date (newest first) to get the most recent monthly "Who is hiring" posts
+    // We fetch top 3 most recent threads to maximize lead coverage across months
+    const searchResp = await apiContext.get(
+      'https://hn.algolia.com/api/v1/search_by_date?query=Ask+HN+Who+is+hiring&tags=story,ask_hn&hitsPerPage=10',
+      { timeout: 12000 }
+    );
+    if (!searchResp.ok()) {
+      console.warn('[HN Hiring] Could not reach HN Algolia API.');
+      return;
+    }
+    const searchData = await searchResp.json();
+    const hits = searchData.hits || [];
+
+    // Find the top 3 most recent "Who is hiring" posts (not "Who wants to be hired" / "who wants to be hired")
+    const hiringPosts = hits
+      .filter((h: any) =>
+        h.title &&
+        (h.title.toLowerCase().includes('who is hiring') || h.title.toLowerCase().includes('ask hn: who is hiring')) &&
+        !h.title.toLowerCase().includes('wants to be hired') &&
+        !h.title.toLowerCase().includes('who wants')
+      )
+      .slice(0, 3); // Process up to 3 most recent monthly threads
+
+    if (hiringPosts.length === 0) {
+      console.warn('[HN Hiring] Could not find recent "Who is hiring" posts.');
+      return;
+    }
+
+    console.log(`[HN Hiring] Found ${hiringPosts.length} recent threads: ${hiringPosts.map((h: any) => h.title).join(' | ')}`);
+
+    let grandTotalLeads = 0;
+
+    for (const hiringPost of hiringPosts) {
+      console.log(`\n[HN Hiring] Processing thread: "${hiringPost.title}" (ID: ${hiringPost.objectID})`);
+
+
+      // Step 2: Fetch all comments from this thread in batches
+      let page = 0;
+      let totalLeads = 0;
+      const hitsPerPage = 100;
+      const frontendKeywords = [
+        'react', 'nextjs', 'next.js', 'frontend', 'front-end', 'front end',
+        'typescript', 'javascript', 'vue', 'angular', 'svelte', 'ui developer',
+        'ui engineer', 'web developer', 'full stack', 'fullstack'
+      ];
+      const jobSeekerKw = ['open to work', 'looking for', 'seeking', 'opentowork', 'want to be hired'];
+
+      while (page < 10) { // Max 1000 comments (10 pages × 100)
+        const commentsResp = await apiContext.get(
+          `https://hn.algolia.com/api/v1/search?tags=comment,story_${hiringPost.objectID}&hitsPerPage=${hitsPerPage}&page=${page}`,
+          { timeout: 15000 }
+        );
+        if (!commentsResp.ok()) break;
+        const commentsData = await commentsResp.json();
+        const comments = commentsData.hits || [];
+        if (comments.length === 0) break;
+
+        console.log(`[HN Hiring] Processing page ${page + 1}: ${comments.length} comments...`);
+
+        for (const comment of comments) {
+          const text: string = comment.comment_text || comment.story_text || '';
+          if (!text) continue;
+
+          // Remove HTML tags for cleaner text
+          const cleanText = text.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x2F;/g, '/').replace(/&quot;/g, '"');
+          const lowerText = cleanText.toLowerCase();
+
+          // Skip job-seeker posts
+          if (jobSeekerKw.some(kw => lowerText.includes(kw))) continue;
+
+          // Filter to frontend/React-relevant posts
+          const isFrontendRelated = frontendKeywords.some(kw => lowerText.includes(kw));
+          if (!isFrontendRelated) continue;
+
+          // Extract emails from the comment
+          const emailsFound = extractEmails(cleanText);
+          if (!emailsFound || emailsFound.length === 0) continue;
+
+          // Extract company name from comment (often first line is "Company | Role | Location")
+          let companyName = 'Hiring Company';
+          const firstLine = cleanText.split('\n')[0].trim();
+          if (firstLine && firstLine.length < 100) {
+            const parts = firstLine.split('|');
+            if (parts.length > 0) companyName = parts[0].replace(/<[^>]+>/g, '').trim() || companyName;
+          }
+
+          // Detect location
+          let location = 'Remote';
+          if (lowerText.includes('onsite') || lowerText.includes('on-site') || lowerText.includes('in-office')) location = 'On-site';
+          else if (lowerText.includes('hybrid')) location = 'Hybrid';
+
+          // Detect job type
+          let jobType = 'Full-time';
+          if (lowerText.includes('contract') || lowerText.includes('freelance')) jobType = 'Contract';
+          else if (lowerText.includes('part-time') || lowerText.includes('part time')) jobType = 'Part-time';
+          else if (lowerText.includes('remote')) jobType = 'Remote';
+
+          for (const email of emailsFound) {
+            const emailClean = email.trim().toLowerCase();
+            if (emailClean.includes('example.com') || emailClean.includes('schema.org') || emailClean.includes('noreply')) continue;
+            if (processedEmailsThisRun.has(emailClean)) continue;
+
+            const lead: FeedLead = {
+              email: emailClean,
+              postText: cleanText.substring(0, 1200),
+              authorName: 'Hiring Manager',
+              authorProfile: `https://news.ycombinator.com/item?id=${comment.objectID}`,
+              companyName: companyName,
+              location: location,
+              jobType: jobType,
+              extractedAt: new Date().toISOString(),
+              postTime: 'Recent',
+              leadType: 'email'
+            };
+
+            const wasSaved = saveFeedLead(lead);
+            if (wasSaved) {
+              processedEmailsThisRun.add(emailClean);
+              totalLeads++;
+              console.log(`[HN Hiring] ✅ Saved lead: ${emailClean} (${companyName})`);
+            }
+          }
+        }
+
+        if (comments.length < hitsPerPage) break; // Last page
+        page++;
+        await delay(800); // Polite delay between pages
+      }
+
+      grandTotalLeads += totalLeads;
+      console.log(`[HN Hiring] Thread done. Collected ${totalLeads} leads from "${hiringPost.title}".`);
+    } // end for hiringPost of hiringPosts
+
+    console.log(`[HN Hiring] ✅ Finished all threads. Total new leads: ${grandTotalLeads}.`);
+  } catch (err: any) {
+    console.warn(`[HN Hiring] Warning: ${err.message}`);
   }
 }
 
-// Scrape recruiter emails from other web resources (Twitter, Reddit, Facebook) using Google Search snippets
-async function runGoogleSearchScouter(page: any) {
-  console.log('\n[Google Search Scouter] Starting Google Search job scouter to scrape other sites...');
-  await updateAgentStatus(page, 'Searching Google for other job sites');
+// ─── GOOGLE SEARCH SCOUTER (REVAMPED) ────────────────────────────────────────
+// Scrapes recruiter emails by visiting actual career pages found via Google Search
+async function runGoogleSearchScouter(page: any, processedEmailsThisRun = new Set<string>()) {
+  console.log('\n[Google Search Scouter] Starting Google Search job scouter...');
+  await updateAgentStatus(page, 'Searching Google for job/career pages');
 
-  // Search queries targeting recruiter posts with emails on Twitter/X, Reddit, Facebook, or general blogs
+  // Diverse queries — heavily prioritizing Kolkata + Remote (with secondary global queries)
   const queries = [
-    'site:twitter.com "hiring" ("react" OR "nextjs" OR "typescript" OR "frontend") "email" OR "gmail" OR "outlook"',
-    'site:reddit.com "hiring" ("react" OR "nextjs" OR "typescript" OR "frontend") "email" OR "gmail" OR "outlook"',
-    'hiring ("react" OR "next.js" OR "typescript" OR "frontend") "email" ("gmail.com" OR "outlook.com" OR "company.com" OR "careers") -candidate -seeking -opentowork'
+    // ── Kolkata / West Bengal specific ──
+    '"react developer" OR "frontend developer" Kolkata hiring 2026 "email" OR "apply" OR "careers@"',
+    '"react" OR "nextjs" developer jobs Kolkata "West Bengal" 2026 hiring',
+    'site:naukri.com react developer Kolkata',
+    'site:shine.com react developer Kolkata frontend',
+    'site:indeed.co.in react frontend developer Kolkata',
+    'site:timesjobs.com react developer Kolkata 2026',
+    '"we are hiring" "react" OR "frontend" Kolkata OR "West Bengal" "email" OR "careers@" OR "hr@"',
+    '"hiring" "react developer" Kolkata OR Kolkata "send resume" OR "email us" 2026',
+    'IT company Kolkata "react developer" OR "frontend developer" hiring email apply',
+    'startup Kolkata "Salt Lake" OR "Sector V" OR "New Town" react frontend hiring 2026',
+    'site:instahyre.com react developer Kolkata OR remote India',
+    '"frontend developer" Kolkata "send cv" OR "email resume" 2026',
+    '"UI developer" Kolkata hiring "send resume" OR "careers@"',
+
+    // ── Remote India ──
+    '"react" OR "frontend" developer "work from home" India 2026 "email" OR "apply" "careers@" OR "hr@"',
+    '"remote" "react developer" OR "frontend developer" India "careers@" OR "hr@" OR "jobs@" 2026',
+    '"hire" react frontend developer India remote 2026 "email" OR "apply now"',
+    'Indian startup hiring "react" OR "nextjs" remote "send your cv" OR "apply" 2026',
+    'react developer remote "apply now" OR "email" "India" 2026',
+    'frontend engineer remote "send cv" OR "careers@" India',
+
+    // ── Global / International Remote ──
+    '"react developer" OR "frontend developer" "careers@" OR "hr@" OR "jobs@" hiring 2026 remote',
+    '"we are hiring" "react" OR "nextjs" "send your resume" OR "apply now" OR "email us"',
+    'startup hiring frontend engineer react typescript "email" OR "reach out" -linkedin',
+    'site:wellfound.com "react" OR "nextjs" frontend engineer hiring',
+    'site:weworkremotely.com react OR frontend OR nextjs developer',
+    'site:remoteok.com react OR nextjs OR "front-end"',
+    'site:himalayas.app react OR frontend engineer',
+    'inurl:careers react frontend developer "apply" OR "email" hiring'
   ];
+
+  let totalSaved = 0;
 
   for (const q of queries) {
     try {
-      const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(q)}&tbs=qdr:w`;
-      console.log(`[Google Search Scouter] Running query: ${q}`);
+      if (!page || page.isClosed()) {
+        console.log('[Google Search Scouter] 🔄 Page closed/crashed. Creating fresh browser page...');
+        if (page && page.context()) {
+          page = await page.context().newPage().catch(() => page);
+        }
+      }
+      const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(q)}&num=10`;
+      console.log(`[Google Search Scouter] Running query: ${q.substring(0, 80)}...`);
 
-      await page.goto(searchUrl, { waitUntil: 'domcontentloaded' });
-      await randomDelay(4000, 7000);
+      await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+      await randomDelay(1800, 3200);
 
-      // Simple captcha check
-      const html = await page.content();
-      if (html.includes('detected unusual traffic') || html.includes('recaptcha') || html.includes('captcha')) {
-        console.warn('[Google Search Scouter] Captcha block detected. Skipping search query.');
+      // ✅ FIXED: Check actual CAPTCHA via URL + form element — NOT html.includes('captcha')
+      // Google's JS always includes the word "captcha" on every page, causing false positives.
+      const currentUrl = page.url();
+      const isCaptchaPage = currentUrl.includes('sorry.google') ||
+        currentUrl.includes('/sorry/') ||
+        currentUrl.includes('consent.google') ||
+        await page.locator('form#captcha-form, #recaptcha, iframe[src*="recaptcha"], div.g-recaptcha, [data-sitekey]').count().then((c: number) => c > 0).catch(() => false);
+
+      if (isCaptchaPage) {
+        console.warn('[Google Search Scouter] ⚠️ Real CAPTCHA page detected (URL: ' + currentUrl.substring(0, 60) + '). Pausing 25s...');
+        await delay(25000);
         continue;
       }
 
-      // Parse search results
+      // Also check if page has NO search results at all (completely blocked)
+      const hasAnyContent = await page.locator('h3, #search, #rso, .g, [data-hveid]').count().then((c: number) => c > 0).catch(() => false);
+      if (!hasAnyContent) {
+        console.warn('[Google Search Scouter] ⚠️ No results container found on page. May be rate-limited. Pausing 10s...');
+        await delay(10000);
+        continue;
+      }
+
+      // ✅ FIXED: Updated selectors for modern Google Search DOM (2025/2026)
       const results = await page.evaluate(() => {
         const data: any[] = [];
-        // Google search results are in div.g
-        const cards = document.querySelectorAll('div.g');
-        cards.forEach((card, index) => {
+        // Google uses multiple container selectors — try all of them
+        const containers = [
+          ...Array.from(document.querySelectorAll('div.g')),
+          ...Array.from(document.querySelectorAll('[data-sokoban-container]')),
+          ...Array.from(document.querySelectorAll('[jscontroller][jsmodel]')),
+          ...Array.from(document.querySelectorAll('.tF2Cxc')),
+          ...Array.from(document.querySelectorAll('.Gx5Zad')),
+          ...Array.from(document.querySelectorAll('[data-hveid]'))
+        ];
+        const seen = new Set<string>();
+        containers.forEach((card: any) => {
           const titleEl = card.querySelector('h3');
-          const linkEl = card.querySelector('a');
-          const snippetEl = card.querySelector('div.VwiC3b, div[style*="-webkit-line-clamp"], div.MU5Ud, div.yDsk6d');
-
+          const linkEl = card.querySelector('a[href^="http"]') || card.querySelector('a[href]');
+          const snippetEl = card.querySelector('div.VwiC3b, div.yDsk6d, span.aCOpRe, div[style*="-webkit-line-clamp"], div.s3v9rd, div.IsZvec, [data-sncf], .st, .kb0PBd, div[class*="Uroaid"]');
           if (titleEl && linkEl) {
-            data.push({
-              title: titleEl.textContent || '',
-              link: linkEl.getAttribute('href') || '',
-              snippet: snippetEl ? (snippetEl as any).innerText : ''
-            });
+            const href = (linkEl as HTMLAnchorElement).href || (linkEl as HTMLAnchorElement).getAttribute('href') || '';
+            if (href && !href.includes('google.com/search') && !href.startsWith('/') && !seen.has(href)) {
+              seen.add(href);
+              data.push({
+                title: (titleEl.textContent || '').trim(),
+                link: href,
+                snippet: snippetEl ? (snippetEl as HTMLElement).innerText || (snippetEl as HTMLElement).textContent || '' : ''
+              });
+            }
           }
         });
-        return data;
+        // Also get ALL text on page to extract any visible emails
+        const allPageText = document.body?.innerText || '';
+        return { results: data, allPageText };
       });
 
-      console.log(`[Google Search Scouter] Found ${results.length} search results on Google.`);
+      const resultList = (results as any).results || [];
+      const allPageText = (results as any).allPageText || '';
 
-      for (const res of results) {
-        const text = `${res.title}\n${res.snippet}`;
-        const emailsMatched = extractEmails(text);
+      console.log(`[Google Search Scouter] Found ${resultList.length} search results.`);
 
-        if (emailsMatched && emailsMatched.length > 0) {
-          const postTextLower = text.toLowerCase();
+      // ✅ NEW: Extract emails directly from the Google SERP page text (snippets often show emails)
+      const serpEmails = extractEmails(allPageText);
+      for (const email of serpEmails) {
+        const emailClean = email.trim().toLowerCase();
+        if (['example.com', 'noreply', 'schema.org', 'google.com', 'w3.org', 'sentry.io'].some(b => emailClean.includes(b))) continue;
+        if (processedEmailsThisRun.has(emailClean)) continue;
+        const lead: FeedLead = {
+          email: emailClean,
+          postText: `Found via Google search: ${q.substring(0, 300)}`,
+          authorName: 'Hiring Manager',
+          authorProfile: `https://www.google.com/search?q=${encodeURIComponent(q)}`,
+          companyName: emailClean.split('@')[1]?.split('.')[0] || 'Hiring Company',
+          location: 'Remote / India',
+          jobType: 'Full-time',
+          extractedAt: new Date().toISOString(),
+          postTime: 'Recent',
+          leadType: 'email'
+        };
+        if (saveFeedLead(lead)) {
+          processedEmailsThisRun.add(emailClean);
+          totalSaved++;
+          console.log(`[Google Search Scouter] ✅ Email from SERP page: ${emailClean}`);
+        }
+      }
 
-          // Apply Job-Seeker Filter
-          const jobSeekerKeywords = [
-            'open to work', 'opentowork', 'seeking a new role', 'looking for a job',
-            'looking for my next', 'my next opportunity', 'my next role', 'exploring my next',
-            'open to new opportunities', 'seeking new opportunities', 'looking for work',
-            'looking for a new challenge', 'seeking role', 'seeking opportunity', 'looking for opportunities'
-          ];
-          const isJobSeeker = jobSeekerKeywords.some(keyword => postTextLower.includes(keyword));
-          if (isJobSeeker) {
-            console.log(`[Google Search Scouter] Skipping candidate post containing job-seeker phrase.`);
-            continue;
-          }
+      // Step A: Try to extract emails directly from result snippets
+      for (const res of resultList) {
+        const snippetText = `${res.title} ${res.snippet}`;
+        const snippetEmails = extractEmails(snippetText);
+        if (snippetEmails.length > 0) {
+          const lowerSnippet = snippetText.toLowerCase();
+          const isJobSeeker = ['open to work', 'looking for a job', 'seeking a new role', 'opentowork'].some(kw => lowerSnippet.includes(kw));
+          if (isJobSeeker) continue;
 
-          // Exclude if it looks like a recruiter's name / company is the candidate
-          let companyName = 'Recruiter';
+          let companyName = 'Hiring Company';
           const domainMatch = res.link.match(/https?:\/\/(?:www\.)?([^/]+)/);
-          if (domainMatch && domainMatch[1]) {
-            companyName = domainMatch[1]
-              .replace('twitter.com', 'Twitter')
-              .replace('reddit.com', 'Reddit')
-              .replace('facebook.com', 'Facebook')
-              .replace('instagram.com', 'Instagram');
-          }
+          if (domainMatch?.[1]) companyName = domainMatch[1];
 
-          const tempParsed = {
-            roleTitle: res.title,
-            company: companyName
-          };
+          for (const email of snippetEmails) {
+            const emailClean = email.trim().toLowerCase();
+            if (emailClean.includes('example.com') || emailClean.includes('noreply')) continue;
+            if (processedEmailsThisRun.has(emailClean)) continue;
 
-          // Apply Relaxed AI Background Guard
-          const isBackgroundMatch = await checkJobMatchWithAI(text, tempParsed);
-          if (!isBackgroundMatch) {
-            console.log(`[Google Search Scouter] Skipping result (does NOT meet 30-45% match requirement with candidate background).`);
-            continue;
-          }
-
-          // Extract job type
-          let jobType = 'Full-time';
-          if (postTextLower.includes('remote')) jobType = 'Remote';
-          else if (postTextLower.includes('hybrid')) jobType = 'Hybrid';
-          else if (postTextLower.includes('contract') || postTextLower.includes('freelance')) jobType = 'Contract';
-
-          for (const email of emailsMatched) {
+            const isKolkata = /kolkata|calcutta|salt lake|sector v|rajarhat|new town|west bengal/i.test(lowerSnippet) || /kolkata/i.test(q);
+            const isRemote = lowerSnippet.includes('remote') || lowerSnippet.includes('work from home') || lowerSnippet.includes('wfh') || /remote/i.test(q);
             const lead: FeedLead = {
-              email: email.trim().toLowerCase(),
-              postText: res.snippet || res.title,
+              email: emailClean,
+              postText: snippetText.substring(0, 1200),
               authorName: 'Hiring Manager',
               authorProfile: res.link,
               companyName: companyName,
-              location: 'India',
-              jobType: jobType,
+              location: isKolkata ? 'Kolkata, West Bengal' : isRemote ? 'Remote' : lowerSnippet.includes('hybrid') ? 'Hybrid' : 'India',
+              jobType: isRemote ? 'Remote' : lowerSnippet.includes('contract') ? 'Contract' : 'Full-time',
               extractedAt: new Date().toISOString(),
-              postTime: 'Recent'
+              postTime: 'Recent',
+              leadType: 'email',
+              ...(isKolkata ? { isKolkataLead: true } : {})
             };
-
-            saveFeedLead(lead);
+            if (saveFeedLead(lead)) {
+              processedEmailsThisRun.add(emailClean);
+              totalSaved++;
+              console.log(`[Google Search Scouter] ✅ Email from snippet: ${emailClean} (${companyName})`);
+            }
           }
         }
       }
+
+      // Step B: Visit top 4 result pages and scrape emails from full page HTML
+      const pagesToVisit = resultList
+        .filter((r: any) => r.link && !r.link.includes('linkedin.com') && !r.link.includes('glassdoor.com') && !r.link.includes('google.com'))
+        .slice(0, 4);
+
+      for (const res of pagesToVisit) {
+        let visitPage: any = null;
+        try {
+          if (!page || page.isClosed()) break;
+          visitPage = await page.context().newPage();
+          await visitPage.goto(res.link, { waitUntil: 'domcontentloaded', timeout: 12000 });
+          await delay(1000);
+
+          const pageText = await visitPage.evaluate(() => document.body?.innerText || '');
+          const pageEmails = extractEmails(pageText);
+
+          if (pageEmails.length > 0) {
+            const lowerPageText = pageText.toLowerCase();
+            const isJobSeeker = ['open to work', 'looking for a job', 'seeking a new role', 'my next opportunity'].some(kw => lowerPageText.includes(kw));
+            if (isJobSeeker) { await visitPage.close().catch(() => { }); continue; }
+
+            const isFrontendRelated = ['react', 'nextjs', 'next.js', 'frontend', 'front-end', 'typescript', 'javascript', 'vue', 'angular', 'ui developer', 'web developer'].some(kw => lowerPageText.includes(kw));
+
+            let companyName = 'Hiring Company';
+            const domainMatch = res.link.match(/https?:\/\/(?:www\.)?([^/]+)/);
+            if (domainMatch?.[1]) companyName = domainMatch[1];
+
+            for (const email of pageEmails) {
+              const emailClean = email.trim().toLowerCase();
+              if (['example.com', 'noreply', 'schema.org', 'w3.org', 'sentry.io'].some(b => emailClean.includes(b))) continue;
+              if (processedEmailsThisRun.has(emailClean)) continue;
+              if (!isFrontendRelated) continue;
+
+              const isKolkata = /kolkata|calcutta|salt lake|sector v|rajarhat|new town|west bengal/i.test(lowerPageText) || /kolkata/i.test(q);
+              const isRemote = lowerPageText.includes('remote') || lowerPageText.includes('work from home') || lowerPageText.includes('wfh') || /remote/i.test(q);
+              const lead: FeedLead = {
+                email: emailClean,
+                postText: (res.snippet || res.title).substring(0, 1200),
+                authorName: 'Hiring Manager',
+                authorProfile: res.link,
+                companyName: companyName,
+                location: isKolkata ? 'Kolkata, West Bengal' : isRemote ? 'Remote' : lowerPageText.includes('hybrid') ? 'Hybrid' : 'India',
+                jobType: isRemote ? 'Remote' : lowerPageText.includes('contract') ? 'Contract' : 'Full-time',
+                extractedAt: new Date().toISOString(),
+                postTime: 'Recent',
+                leadType: 'email',
+                ...(isKolkata ? { isKolkataLead: true } : {})
+              };
+              if (saveFeedLead(lead)) {
+                processedEmailsThisRun.add(emailClean);
+                totalSaved++;
+                console.log(`[Google Search Scouter] ✅ Email from page visit: ${emailClean} (${companyName})`);
+              }
+            }
+          }
+        } catch (visitErr: any) {
+          // Silent — page visit failures are expected (CORS, auth walls, etc.)
+        } finally {
+          if (visitPage && !visitPage.isClosed()) await visitPage.close().catch(() => { });
+        }
+        await delay(600);
+      }
+
     } catch (queryErr: any) {
       console.error(`[Google Search Scouter] Query failed:`, queryErr.message);
     }
+    await randomDelay(1200, 2500);
   }
 
-  console.log('[Google Search Scouter] Finished Google Search job scouting.');
+  console.log(`[Google Search Scouter] Finished. Saved ${totalSaved} new leads from Google Search.`);
+}
+
+// ─── OPEN API SCOUTER (MASSIVELY EXPANDED — 25+ sources) ─────────────────────
+// Fetches recruiter-facing job listings from 25+ free public APIs and generates
+// synthetic company contact emails for every job with a known company domain.
+// 15-day email re-contact cooldown enforced by saveFeedLead(). Domain cooldown = 2 days.
+export async function runOpenApiScouter(processedEmailsThisRun = new Set<string>()) {
+  console.log('\n[Open API Scouter] Fetching jobs from Open Developer APIs (0% browser risk)...');
+
+  // ─── Step 1: Run HN Who's Hiring first (BEST source of real emails) ───
+  try {
+    await runHackerNewsHiringScraper(processedEmailsThisRun);
+  } catch (hnErr: any) {
+    console.warn(`[Open API Scouter] HN scraper warning: ${hnErr.message}`);
+  }
+
+  // ─── Step 2: India / Kolkata specific scrapers (LinkedIn Guest API + Indeed India + TimesJobs + Naukri) ───
+  try {
+    await runIndiaJobScrapers(processedEmailsThisRun);
+  } catch (indiaErr: any) {
+    console.warn(`[Open API Scouter] India scraper warning: ${indiaErr.message}`);
+  }
+
+  // ─── Step 3: RSS Feed Scrapers (no browser needed — XML/JSON) ───
+  try {
+    await runRssFeedScrapers(processedEmailsThisRun);
+  } catch (rssErr: any) {
+    console.warn(`[Open API Scouter] RSS scraper warning: ${rssErr.message}`);
+  }
+
+  try {
+    const apiContext = await request.newContext();
+
+    // ─── Step 3: 25+ job listing APIs (rotated for fresh company discovery) ───
+    const today = new Date();
+    const dd = String(today.getDate()).padStart(2, '0');
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const yyyy = today.getFullYear();
+
+    const endpoints = [
+      // ── Remotive (frontend/react categories) ──
+      { name: 'Remotive React', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=React&limit=50', jobsKey: 'jobs' },
+      { name: 'Remotive NextJS', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=Next.js&limit=50', jobsKey: 'jobs' },
+      { name: 'Remotive Frontend', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=Frontend&limit=50', jobsKey: 'jobs' },
+      { name: 'Remotive TypeScript', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=TypeScript&limit=50', jobsKey: 'jobs' },
+      { name: 'Remotive JavaScript', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=JavaScript&limit=50', jobsKey: 'jobs' },
+      { name: 'Remotive Vue', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=Vue&limit=50', jobsKey: 'jobs' },
+      { name: 'Remotive Angular', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=Angular&limit=50', jobsKey: 'jobs' },
+      { name: 'Remotive FullStack', url: 'https://remotive.com/api/remote-jobs?category=software-dev&search=Full+Stack&limit=50', jobsKey: 'jobs' },
+      // ── Jobicy (multiple pages for more variety) ──
+      { name: 'Jobicy React p1', url: 'https://jobicy.com/api/v2/remote-jobs?count=50&tag=react&offset=0', jobsKey: 'data' },
+      { name: 'Jobicy React p2', url: 'https://jobicy.com/api/v2/remote-jobs?count=50&tag=react&offset=50', jobsKey: 'data' },
+      { name: 'Jobicy JS', url: 'https://jobicy.com/api/v2/remote-jobs?count=50&tag=javascript&offset=0', jobsKey: 'data' },
+      { name: 'Jobicy Frontend', url: 'https://jobicy.com/api/v2/remote-jobs?count=50&tag=frontend&offset=0', jobsKey: 'data' },
+      { name: 'Jobicy TypeScript', url: 'https://jobicy.com/api/v2/remote-jobs?count=50&tag=typescript&offset=0', jobsKey: 'data' },
+      // ── Arbeitnow (huge European board with 1000+ jobs) ──
+      { name: 'Arbeitnow p1', url: 'https://www.arbeitnow.com/api/job-board-api?page=1', jobsKey: 'data' },
+      { name: 'Arbeitnow p2', url: 'https://www.arbeitnow.com/api/job-board-api?page=2', jobsKey: 'data' },
+      { name: 'Arbeitnow p3', url: 'https://www.arbeitnow.com/api/job-board-api?page=3', jobsKey: 'data' },
+      // ── Remoteok (real companies, sometimes include emails) ──
+      { name: 'Remoteok React', url: 'https://remoteok.com/api?tags=react', jobsKey: null },
+      { name: 'Remoteok Frontend', url: 'https://remoteok.com/api?tags=frontend', jobsKey: null },
+      { name: 'Remoteok NextJS', url: 'https://remoteok.com/api?tags=nextjs', jobsKey: null },
+      { name: 'Remoteok TypeScript', url: 'https://remoteok.com/api?tags=typescript', jobsKey: null },
+      { name: 'Remoteok JavaScript', url: 'https://remoteok.com/api?tags=javascript', jobsKey: null },
+      { name: 'Remoteok Vue', url: 'https://remoteok.com/api?tags=vue', jobsKey: null },
+      // ── The Muse (US-focused, many companies with real domains) ──
+      { name: 'TheMuse Engineering p1', url: 'https://www.themuse.com/api/public/jobs?category=Engineering&page=1&descending=true', jobsKey: 'results' },
+      { name: 'TheMuse Engineering p2', url: 'https://www.themuse.com/api/public/jobs?category=Engineering&page=2&descending=true', jobsKey: 'results' },
+      { name: 'TheMuse SoftwareDev p1', url: 'https://www.themuse.com/api/public/jobs?category=Software+Engineering&page=1&descending=true', jobsKey: 'results' },
+      { name: 'TheMuse SoftwareDev p2', url: 'https://www.themuse.com/api/public/jobs?category=Software+Engineering&page=2&descending=true', jobsKey: 'results' },
+      // ── Findwork (real-time job listings with company data) ──
+      { name: 'Findwork React', url: 'https://findwork.dev/api/jobs/?search=react&sort_by=date', jobsKey: 'results' },
+      { name: 'Findwork Frontend', url: 'https://findwork.dev/api/jobs/?search=frontend&sort_by=date', jobsKey: 'results' },
+      { name: 'Findwork NextJS', url: 'https://findwork.dev/api/jobs/?search=nextjs&sort_by=date', jobsKey: 'results' },
+      // ── Himalayas App (remote jobs board, fresh daily) ──
+      { name: 'Himalayas React', url: 'https://himalayas.app/api/v2/jobs?skills=react&perPage=50', jobsKey: 'jobs' },
+      { name: 'Himalayas Frontend', url: 'https://himalayas.app/api/v2/jobs?skills=frontend&perPage=50', jobsKey: 'jobs' },
+      { name: 'Himalayas NextJS', url: 'https://himalayas.app/api/v2/jobs?skills=nextjs&perPage=50', jobsKey: 'jobs' },
+      // ── Jobicy (additional tags) ──
+      { name: 'Jobicy NodeJS', url: 'https://jobicy.com/api/v2/remote-jobs?count=50&tag=nodejs', jobsKey: 'data' },
+      { name: 'Jobicy SoftwareDev', url: 'https://jobicy.com/api/v2/remote-jobs?count=50&tag=software-engineer', jobsKey: 'data' },
+      // ── DevIT.jobs (developer-specific board) ──
+      { name: 'DevIT Frontend', url: 'https://devit.jobs/api/offers?technology=frontend&lang=en', jobsKey: null },
+      { name: 'DevIT React', url: 'https://devit.jobs/api/offers?technology=react&lang=en', jobsKey: null },
+    ];
+
+    let totalApiLeads = 0;
+
+    for (const ep of endpoints) {
+      try {
+        const headers: Record<string, string> = {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0',
+          'Accept': 'application/json, text/plain, */*',
+          'Accept-Language': 'en-US,en;q=0.9'
+        };
+        // Remoteok needs special header
+        if (ep.name.includes('Remoteok')) headers['Accept'] = 'application/json';
+
+        const response = await apiContext.get(ep.url, { timeout: 15000, headers });
+        if (!response.ok()) {
+          console.warn(`[Open API Scouter] ${ep.name} returned ${response.status()}. Skipping.`);
+          continue;
+        }
+
+        let rawData: any;
+        try { rawData = await response.json(); } catch { continue; }
+
+        let jobs: any[] = [];
+        if (ep.jobsKey && rawData[ep.jobsKey]) {
+          jobs = rawData[ep.jobsKey] || [];
+        } else if (Array.isArray(rawData)) {
+          // Remoteok returns array (first item is metadata, rest are jobs)
+          jobs = rawData.slice(1).filter((j: any) => j && (j.id || j.slug || j.title));
+        } else {
+          // Try common keys
+          jobs = rawData.results || rawData.jobs || rawData.data || rawData.listings || rawData.offers || [];
+        }
+
+        if (!Array.isArray(jobs)) jobs = [];
+        console.log(`[Open API Scouter] Retrieved ${jobs.length} jobs from ${ep.name}.`);
+
+        for (const job of jobs) {
+          const company: string = (
+            job.company_name || job.company || job.employer_name ||
+            (job.company_info && job.company_info.name) ||
+            (job.employer && job.employer.name) ||
+            'Hiring Company'
+          ).toString().trim();
+
+          const title: string = (job.title || job.name || job.position || job.role || 'Developer Position').toString().trim();
+          const description: string = (job.description || job.jobDescription || job.job_description || job.body || job.content || '').toString();
+          const jobUrl: string = (job.url || job.apply_url || job.job_url || job.link || job.remote_interview || ep.url).toString();
+          const locationStr: string = (job.candidate_required_location || job.location || job.job_location || job.region || 'Remote').toString();
+
+          const isFrontendJob = [
+            'react', 'nextjs', 'next.js', 'frontend', 'front-end', 'typescript', 'javascript',
+            'vue', 'angular', 'svelte', 'ui developer', 'web developer', 'full stack', 'fullstack'
+          ].some(kw => (title + ' ' + description).toLowerCase().includes(kw));
+
+          if (!isFrontendJob) continue;
+
+          const fullText = `${title}\n${company}\n${description}`;
+
+          // ── A: Try to find real emails in the job description ──
+          const directEmails = extractEmails(fullText);
+          if (directEmails.length > 0) {
+            for (const email of directEmails) {
+              const emailClean = email.trim().toLowerCase();
+              if (['example.com', 'schema.org', 'domain.com', 'noreply', 'unsubscribe', 'w3.org', 'sentry.io'].some(b => emailClean.includes(b))) continue;
+              if (processedEmailsThisRun.has(emailClean)) continue;
+
+              const lead: FeedLead = {
+                email: emailClean,
+                postText: fullText.substring(0, 1200),
+                authorName: 'Hiring Manager',
+                authorProfile: jobUrl,
+                companyName: company,
+                location: locationStr,
+                jobType: locationStr.toLowerCase().includes('remote') ? 'Remote' : 'Full-time',
+                extractedAt: new Date().toISOString(),
+                postTime: 'Recent',
+                leadType: 'email'
+              };
+              if (saveFeedLead(lead)) {
+                processedEmailsThisRun.add(emailClean);
+                totalApiLeads++;
+                console.log(`[Open API Scouter] ✅ Direct email from ${ep.name}: ${emailClean} (${company})`);
+              }
+            }
+          } else {
+            // ── B: Synthetic email generation from company domain ──
+            let companyDomain = '';
+            const websiteField = (job.company_url || job.website || job.company_website || job.apply_url || job.url || '').toString();
+            const domainMatch = websiteField.match(/https?:\/\/(?:www\.)?([^/?#]+)/);
+            if (domainMatch?.[1] && !domainMatch[1].includes('lever.co') && !domainMatch[1].includes('greenhouse.io') && !domainMatch[1].includes('workable.com') && !domainMatch[1].includes('ashbyhq.com') && !domainMatch[1].includes('remotive.com') && !domainMatch[1].includes('jobicy.com') && !domainMatch[1].includes('remoteok.com')) {
+              companyDomain = domainMatch[1].toLowerCase();
+            } else {
+              // Fallback: derive domain from company name
+              const safeName = company.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 20);
+              if (safeName.length > 2 && safeName !== 'hiringcompany') companyDomain = `${safeName}.com`;
+            }
+
+            if (companyDomain && !isCompanyDomainRecentlyContacted(companyDomain)) {
+              const syntheticEmails = generateCompanyEmails(companyDomain);
+              // Save top 2 synthetic emails per company (careers@ + hr@) for 2x lead count
+              for (const synEmail of syntheticEmails.slice(0, 2)) {
+                if (!processedEmailsThisRun.has(synEmail)) {
+                  const lead: FeedLead = {
+                    email: synEmail,
+                    postText: `${title} at ${company}. ${description.substring(0, 600)}`.trim(),
+                    authorName: 'Hiring Team',
+                    authorProfile: jobUrl,
+                    companyName: company,
+                    location: locationStr,
+                    jobType: locationStr.toLowerCase().includes('remote') ? 'Remote' : 'Full-time',
+                    extractedAt: new Date().toISOString(),
+                    postTime: 'Recent',
+                    leadType: 'email'
+                  };
+                  if (saveFeedLead(lead)) {
+                    processedEmailsThisRun.add(synEmail);
+                    totalApiLeads++;
+                    console.log(`[Open API Scouter] 🔮 Synthetic lead from ${ep.name}: ${synEmail} (${company})`);
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        await delay(300);
+      } catch (epErr: any) {
+        console.warn(`[Open API Scouter] Warning fetching ${ep.name}: ${epErr.message}`);
+      }
+    }
+
+    console.log(`[Open API Scouter] ✅ Total new leads from APIs: ${totalApiLeads}`);
+
+  } catch (err: any) {
+    console.warn(`[Open API Scouter] Warning initializing Open API scouter: ${err.message}`);
+  }
+}
+
+// ─── INDIA / KOLKATA JOB SCRAPER ──────────────────────────────────────────────────────────────────────
+// Fetches India-specific job leads: LinkedIn Guest API, Indeed India RSS, TimesJobs RSS, Naukri API
+// Priority: Kolkata > Remote India > India general
+async function runIndiaJobScrapers(processedEmailsThisRun = new Set<string>()): Promise<void> {
+  console.log('\n[India Scouter] 🇮🇳 Fetching India/Kolkata-specific job leads...');
+  const apiContext = await request.newContext();
+  let totalLeads = 0;
+
+  const BLACKLISTED_DOMAINS = ['naukri.com', 'indeed.com', 'timesjobs.com', 'shine.com', 'glassdoor.com', 'linkedin.com', 'instahyre.com', 'freshersworld.com', 'monsterindia.com'];
+  const FRONTEND_KW = ['react', 'nextjs', 'next.js', 'frontend', 'front-end', 'typescript', 'javascript', 'vue', 'angular', 'ui developer', 'web developer', 'fullstack', 'full-stack'];
+
+  // Helper: save a lead with Kolkata/Remote tagging
+  const saveIndiaLead = (email: string, company: string, jobTitle: string, link: string, isKolkata: boolean, isRemote: boolean, postText: string): boolean => {
+    if (processedEmailsThisRun.has(email)) return false;
+    const lead: FeedLead = {
+      email,
+      postText: postText.substring(0, 1200),
+      authorName: 'HR Team',
+      authorProfile: link,
+      companyName: company,
+      location: isKolkata ? 'Kolkata, West Bengal' : isRemote ? 'Remote / India' : 'India',
+      jobType: isRemote ? 'Remote' : 'Full-time',
+      extractedAt: new Date().toISOString(),
+      postTime: 'Recent',
+      leadType: 'email',
+      ...(isKolkata ? { isKolkataLead: true } : {}),
+      ...(isRemote && !isKolkata ? { isAbroadLead: false } : {})
+    };
+    const saved = saveFeedLead(lead);
+    if (saved) {
+      processedEmailsThisRun.add(email);
+      totalLeads++;
+      const tag = isKolkata ? '📍 Kolkata' : isRemote ? '🌐 Remote' : '🇮🇳 India';
+      console.log(`[India Scouter] ✅ ${email} (${company}) ${tag}`);
+    }
+    return saved;
+  };
+
+  // ─── SOURCE 1: LinkedIn Jobs Guest API (no login needed) ───
+  // Returns HTML job cards for Kolkata and Remote India
+  const linkedinEndpoints = [
+    { name: 'LinkedIn Kolkata React', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=react+developer&location=Kolkata%2C+West+Bengal%2C+India&start=0&count=25', isKolkata: true, isRemote: false },
+    { name: 'LinkedIn Kolkata Frontend', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=frontend+developer&location=Kolkata&start=0&count=25', isKolkata: true, isRemote: false },
+    { name: 'LinkedIn Kolkata NextJS', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=nextjs+developer&location=Kolkata&start=0&count=25', isKolkata: true, isRemote: false },
+    { name: 'LinkedIn Remote React India', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=react+developer&location=India&f_WT=2&start=0&count=25', isKolkata: false, isRemote: true },
+    { name: 'LinkedIn Remote Frontend India', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=frontend+engineer&location=India&f_WT=2&start=0&count=25', isKolkata: false, isRemote: true },
+    { name: 'LinkedIn Remote NextJS India', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=nextjs+developer&location=India&f_WT=2&start=0&count=25', isKolkata: false, isRemote: true },
+    { name: 'LinkedIn Remote TypeScript India', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=typescript+developer&location=India&f_WT=2&start=25&count=25', isKolkata: false, isRemote: true },
+    { name: 'LinkedIn India React p2', url: 'https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=react+developer&location=India&f_WT=2&start=25&count=25', isKolkata: false, isRemote: true },
+  ];
+
+  for (const ep of linkedinEndpoints) {
+    try {
+      const resp = await apiContext.get(ep.url, {
+        timeout: 12000,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,*/*',
+          'Accept-Language': 'en-IN,en;q=0.9',
+          'Referer': 'https://www.linkedin.com/jobs/'
+        }
+      });
+      if (!resp.ok()) { console.warn(`[India Scouter] ${ep.name}: HTTP ${resp.status()}`); continue; }
+      const html = await resp.text();
+
+      // Parse company names + titles from LinkedIn HTML job cards
+      const companyMatches = [...html.matchAll(/class="base-search-card__subtitle"[\s\S]*?<a[^>]*>([^<]+)<\/a>/g)].map(m => m[1].trim());
+      const titleMatches = [...html.matchAll(/class="base-search-card__title"[^>]*>[\s]*([^<]+)[\s]*<\/h3>/g)].map(m => m[1].trim());
+      const locationMatches = [...html.matchAll(/class="job-search-card__location"[^>]*>([^<]+)<\/span>/g)].map(m => m[1].trim());
+
+      console.log(`[India Scouter] ${ep.name}: ${titleMatches.length} job cards.`);
+
+      for (let i = 0; i < Math.min(titleMatches.length, 25); i++) {
+        const title = titleMatches[i] || '';
+        const company = (companyMatches[i] || '').replace(/\s+/g, ' ').trim();
+        const location = locationMatches[i] || '';
+        if (!company || company.length < 2) continue;
+
+        const isKolkata = ep.isKolkata || location.toLowerCase().includes('kolkata') || location.toLowerCase().includes('calcutta');
+        const isRemote = ep.isRemote || location.toLowerCase().includes('remote');
+        const postText = `${title} at ${company}. Location: ${location}`;
+
+        // Generate synthetic email from company name
+        const safeName = company.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 20);
+        if (safeName.length < 3 || safeName === 'hiringcompany') continue;
+        const companyDomain = `${safeName}.com`;
+
+        if (!isCompanyDomainRecentlyContacted(companyDomain)) {
+          const synthEmails = generateCompanyEmails(companyDomain);
+          for (const email of synthEmails.slice(0, 2)) { // careers@ + hr@
+            saveIndiaLead(email, company, title, ep.url, isKolkata, isRemote, postText);
+          }
+        }
+      }
+      await delay(600);
+    } catch (e: any) {
+      console.warn(`[India Scouter] ${ep.name} error: ${e.message}`);
+    }
+  }
+
+  // ─── SOURCE 2: Indeed India RSS Feeds ───
+  const indeedFeeds = [
+    { name: 'Indeed Kolkata React', url: 'https://in.indeed.com/rss?q=react+developer&l=Kolkata%2C+West+Bengal&sort=date', isKolkata: true },
+    { name: 'Indeed Kolkata Frontend', url: 'https://in.indeed.com/rss?q=frontend+developer&l=Kolkata%2C+West+Bengal&sort=date', isKolkata: true },
+    { name: 'Indeed Kolkata NextJS', url: 'https://in.indeed.com/rss?q=nextjs+developer&l=Kolkata&sort=date', isKolkata: true },
+    { name: 'Indeed Remote React India', url: 'https://in.indeed.com/rss?q=react+developer+remote&l=India&sort=date', isKolkata: false },
+    { name: 'Indeed Remote Frontend India', url: 'https://in.indeed.com/rss?q=frontend+developer+remote&l=India&sort=date', isKolkata: false },
+    { name: 'Indeed Remote TypeScript India', url: 'https://in.indeed.com/rss?q=typescript+developer+remote&l=India&sort=date', isKolkata: false },
+  ];
+
+  for (const feed of indeedFeeds) {
+    try {
+      const resp = await apiContext.get(feed.url, {
+        timeout: 12000,
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; FeedReader/1.0)', 'Accept': 'application/rss+xml, text/xml, */*' }
+      });
+      if (!resp.ok()) { console.warn(`[India Scouter] ${feed.name}: HTTP ${resp.status()}`); continue; }
+      const xmlText = await resp.text();
+      const items = xmlText.match(/<item[\s\S]*?<\/item>/gi) || [];
+      console.log(`[India Scouter] ${feed.name}: ${items.length} items.`);
+
+      for (const item of items) {
+        const title = (item.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1] || '').replace(/<[^>]+>/g, '').trim();
+        const desc = (item.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/)?.[1] || '').replace(/<[^>]+>/g, '').trim();
+        const link = (item.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/)?.[1] || '').trim();
+        if (!title) continue;
+
+        const fullText = `${title} ${desc}`;
+        const lowerText = fullText.toLowerCase();
+        const isFrontend = FRONTEND_KW.some(kw => lowerText.includes(kw));
+        if (!isFrontend) continue;
+
+        const isKolkata = feed.isKolkata || lowerText.includes('kolkata') || lowerText.includes('calcutta');
+        const isRemote = !isKolkata && (lowerText.includes('remote') || lowerText.includes('work from home'));
+
+        // Extract real emails first
+        const emails = extractEmails(desc);
+        for (const email of emails) {
+          const ec = email.trim().toLowerCase();
+          if (BLACKLISTED_DOMAINS.some(b => ec.includes(b)) || ec.includes('noreply')) continue;
+          saveIndiaLead(ec, ec.split('@')[1]?.split('.')[0] || 'Company', title, link, isKolkata, isRemote, fullText);
+        }
+
+        // Synthetic from link domain
+        if (emails.length === 0 && link) {
+          const dm = link.match(/https?:\/\/(?:www\.)?([^/?#]+)/);
+          const domain = dm?.[1]?.toLowerCase();
+          if (domain && !BLACKLISTED_DOMAINS.some(b => domain.includes(b)) && !isCompanyDomainRecentlyContacted(domain)) {
+            const synthEmails = generateCompanyEmails(domain);
+            for (const email of synthEmails.slice(0, 2)) {
+              saveIndiaLead(email, domain.split('.')[0], title, link, isKolkata, isRemote, fullText);
+            }
+          }
+        }
+      }
+      await delay(400);
+    } catch (e: any) {
+      console.warn(`[India Scouter] ${feed.name} error: ${e.message}`);
+    }
+  }
+
+  // ─── SOURCE 3: TimesJobs RSS (cityId 2 = Kolkata) ───
+  const timesjobsFeeds = [
+    { name: 'TimesJobs Kolkata React', url: 'https://www.timesjobs.com/widget/rss-jobs.rss?typeIndex=0&postWeek=1&searchType=0&keySkill=react&cityId=2', isKolkata: true },
+    { name: 'TimesJobs Kolkata Frontend', url: 'https://www.timesjobs.com/widget/rss-jobs.rss?typeIndex=0&postWeek=1&searchType=0&keySkill=frontend&cityId=2', isKolkata: true },
+    { name: 'TimesJobs Remote React', url: 'https://www.timesjobs.com/widget/rss-jobs.rss?typeIndex=0&postWeek=1&searchType=0&keySkill=react+remote&cityId=0', isKolkata: false },
+    { name: 'TimesJobs Remote NextJS', url: 'https://www.timesjobs.com/widget/rss-jobs.rss?typeIndex=0&postWeek=1&searchType=0&keySkill=nextjs&cityId=0', isKolkata: false },
+  ];
+
+  for (const feed of timesjobsFeeds) {
+    try {
+      const resp = await apiContext.get(feed.url, {
+        timeout: 12000,
+        headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/rss+xml, text/xml, */*' }
+      });
+      if (!resp.ok()) { console.warn(`[India Scouter] ${feed.name}: HTTP ${resp.status()}`); continue; }
+      const xmlText = await resp.text();
+      const items = xmlText.match(/<item[\s\S]*?<\/item>/gi) || [];
+      console.log(`[India Scouter] ${feed.name}: ${items.length} items.`);
+
+      for (const item of items) {
+        const title = (item.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/)?.[1] || '').replace(/<[^>]+>/g, '').trim();
+        const desc = (item.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/)?.[1] || '').replace(/<[^>]+>/g, '').trim();
+        const link = (item.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/)?.[1] || item.match(/<guid[^>]*>([^<]+)<\/guid>/)?.[1] || '').trim();
+        // TimesJobs often has company in <source> or <author> tag
+        const companyRaw = (item.match(/<source[^>]*>([^<]+)<\/source>/)?.[1] || item.match(/<author>([^<]+)<\/author>/)?.[1] || '').trim();
+        if (!title) continue;
+
+        const company = companyRaw || title.match(/\bat\s+([A-Z][\w\s]{2,30})/)?.[1] || 'Hiring Company';
+        const fullText = `${title} ${desc}`;
+        const lowerText = fullText.toLowerCase();
+        const isFrontend = FRONTEND_KW.some(kw => lowerText.includes(kw));
+        if (!isFrontend) continue;
+
+        const isKolkata = feed.isKolkata || lowerText.includes('kolkata');
+        const isRemote = !isKolkata && lowerText.includes('remote');
+
+        const emails = extractEmails(desc);
+        for (const email of emails) {
+          const ec = email.trim().toLowerCase();
+          if (BLACKLISTED_DOMAINS.some(b => ec.includes(b))) continue;
+          saveIndiaLead(ec, company, title, link, isKolkata, isRemote, fullText);
+        }
+
+        // Synthetic from company name domain
+        if (emails.length === 0 && company && company !== 'Hiring Company') {
+          const safeName = company.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 20);
+          if (safeName.length >= 3) {
+            const domain = `${safeName}.com`;
+            if (!isCompanyDomainRecentlyContacted(domain)) {
+              const synthEmails = generateCompanyEmails(domain);
+              for (const email of synthEmails.slice(0, 2)) {
+                saveIndiaLead(email, company, title, link, isKolkata, isRemote, fullText);
+              }
+            }
+          }
+        }
+      }
+      await delay(400);
+    } catch (e: any) {
+      console.warn(`[India Scouter] ${feed.name} error: ${e.message}`);
+    }
+  }
+
+  // ─── SOURCE 4: Naukri.com public job search API ───
+  const naukriEndpoints = [
+    { name: 'Naukri Kolkata React', url: 'https://www.naukri.com/jobapi/v3/search?noOfResults=20&urlType=search_by_keyword&searchType=adv&location=kolkata&keyword=react%20developer&seoKey=react-developer-jobs-in-kolkata&src=jobsearchDesk&latLong=&pageNo=1', isKolkata: true },
+    { name: 'Naukri Kolkata Frontend', url: 'https://www.naukri.com/jobapi/v3/search?noOfResults=20&urlType=search_by_keyword&searchType=adv&location=kolkata&keyword=frontend%20developer&seoKey=frontend-developer-jobs-in-kolkata&src=jobsearchDesk&latLong=&pageNo=1', isKolkata: true },
+    { name: 'Naukri Remote React', url: 'https://www.naukri.com/jobapi/v3/search?noOfResults=20&urlType=search_by_keyword&searchType=adv&keyword=react%20developer%20remote&seoKey=react-developer-remote-jobs&src=jobsearchDesk&pageNo=1', isKolkata: false },
+    { name: 'Naukri Remote Frontend', url: 'https://www.naukri.com/jobapi/v3/search?noOfResults=20&urlType=search_by_keyword&searchType=adv&keyword=frontend%20developer%20remote&seoKey=frontend-developer-remote-jobs&src=jobsearchDesk&pageNo=1', isKolkata: false },
+    { name: 'Naukri Remote NextJS', url: 'https://www.naukri.com/jobapi/v3/search?noOfResults=20&urlType=search_by_keyword&searchType=adv&keyword=nextjs%20developer%20remote&src=jobsearchDesk&pageNo=1', isKolkata: false },
+  ];
+
+  for (const ep of naukriEndpoints) {
+    try {
+      const resp = await apiContext.get(ep.url, {
+        timeout: 12000,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+          'Accept': 'application/json, text/plain, */*',
+          'systemid': 'Naukri',
+          'Referer': 'https://www.naukri.com/'
+        }
+      });
+      if (!resp.ok()) { console.warn(`[India Scouter] ${ep.name}: HTTP ${resp.status()}`); continue; }
+      let data: any;
+      try { data = await resp.json(); } catch { continue; }
+
+      const jobs = data?.jobDetails || data?.jobs || data?.results || [];
+      console.log(`[India Scouter] ${ep.name}: ${jobs.length} jobs.`);
+
+      for (const job of jobs) {
+        const company = (job.companyName || job.company || '').toString().trim();
+        const title = (job.title || job.jobTitle || '').toString().trim();
+        const location = (job.placeholders?.[0]?.label || job.location || '').toString();
+        if (!company || company.length < 2) continue;
+
+        const isKolkata = ep.isKolkata || location.toLowerCase().includes('kolkata');
+        const isRemote = !isKolkata && (location.toLowerCase().includes('remote') || (job.workMode || '').toString().toLowerCase().includes('remote'));
+        const postText = `${title} at ${company}. ${location}`;
+
+        // Naukri sometimes exposes company email in job detail — try ugId field
+        const directEmail = (job.contactEmail || job.recruiterEmail || '').toString().toLowerCase().trim();
+        if (directEmail && directEmail.includes('@') && !BLACKLISTED_DOMAINS.some(b => directEmail.includes(b))) {
+          saveIndiaLead(directEmail, company, title, job.jdURL || ep.url, isKolkata, isRemote, postText);
+          continue;
+        }
+
+        // Synthetic from company name
+        const safeName = company.toLowerCase().replace(/[^a-z0-9]/g, '').substring(0, 20);
+        if (safeName.length >= 3 && safeName !== 'hiringcompany') {
+          const companyDomain = `${safeName}.com`;
+          if (!isCompanyDomainRecentlyContacted(companyDomain)) {
+            const synthEmails = generateCompanyEmails(companyDomain);
+            for (const email of synthEmails.slice(0, 2)) {
+              saveIndiaLead(email, company, title, job.jdURL || ep.url, isKolkata, isRemote, postText);
+            }
+          }
+        }
+      }
+      await delay(500);
+    } catch (e: any) {
+      console.warn(`[India Scouter] ${ep.name} error: ${e.message}`);
+    }
+  }
+
+  console.log(`[India Scouter] ✅ Total India/Kolkata leads this run: ${totalLeads}`);
+}
+
+// ─── RSS FEED SCRAPERS ───────────────────────────────────────────────────────
+// Scrapes WeWorkRemotely, Stack Overflow, and other RSS/XML feeds for jobs with emails
+async function runRssFeedScrapers(processedEmailsThisRun = new Set<string>()): Promise<void> {
+  console.log('\n[RSS Scraper] 📡 Fetching jobs from RSS/XML job feeds...');
+  const apiContext = await request.newContext();
+  let totalRssLeads = 0;
+
+  const rssFeeds = [
+    { name: 'WeWorkRemotely Programming', url: 'https://weworkremotely.com/categories/remote-programming-jobs.rss' },
+    { name: 'WeWorkRemotely Front-End', url: 'https://weworkremotely.com/categories/remote-front-end-programming-jobs.rss' },
+    { name: 'WeWorkRemotely Full-Stack', url: 'https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss' },
+    { name: 'Jobicy RSS', url: 'https://jobicy.com/?feed=job_feed&job_categories=engineering' },
+    { name: 'Remotive RSS', url: 'https://remotive.com/remote-jobs/feed?category=software-dev' },
+    { name: 'EuroTech Jobs RSS', url: 'https://eurotechjobs.com/rss.xml' },
+  ];
+
+  for (const feed of rssFeeds) {
+    try {
+      const resp = await apiContext.get(feed.url, {
+        timeout: 12000,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; FeedReader/1.0)',
+          'Accept': 'application/rss+xml, application/xml, text/xml, */*'
+        }
+      });
+      if (!resp.ok()) {
+        console.warn(`[RSS Scraper] ${feed.name} returned ${resp.status()}. Skipping.`);
+        continue;
+      }
+
+      const xmlText = await resp.text();
+      // Parse RSS items with regex (no xml2js dependency needed)
+      const itemMatches = xmlText.match(/<item[\s\S]*?<\/item>/gi) || [];
+      console.log(`[RSS Scraper] ${feed.name}: Found ${itemMatches.length} items.`);
+
+      const frontendKw = ['react', 'nextjs', 'next.js', 'frontend', 'front-end', 'typescript', 'javascript', 'vue', 'angular', 'fullstack', 'full-stack', 'ui developer', 'web developer'];
+
+      for (const item of itemMatches) {
+        const titleMatch = item.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/);
+        const descMatch = item.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/);
+        const linkMatch = item.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/) ||
+          item.match(/<guid[^>]*>([\s\S]*?)<\/guid>/);
+        const authorMatch = item.match(/<author>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/author>/) ||
+          item.match(/<dc:creator>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/dc:creator>/);
+
+        const title = (titleMatch?.[1] || '').replace(/<[^>]+>/g, '').trim();
+        const description = (descMatch?.[1] || '').replace(/<[^>]+>/g, '').trim();
+        const link = (linkMatch?.[1] || '').trim();
+        const author = (authorMatch?.[1] || '').replace(/<[^>]+>/g, '').trim();
+
+        if (!title) continue;
+
+        const fullText = `${title} ${description}`;
+        const isFrontend = frontendKw.some(kw => fullText.toLowerCase().includes(kw));
+        if (!isFrontend) continue;
+
+        // A: Look for real emails in description
+        const emails = extractEmails(description);
+        for (const email of emails) {
+          const emailClean = email.trim().toLowerCase();
+          if (['example.com', 'schema.org', 'noreply', 'w3.org'].some(b => emailClean.includes(b))) continue;
+          if (processedEmailsThisRun.has(emailClean)) continue;
+          const domainName = emailClean.split('@')[1]?.split('.')[0] || 'Company';
+          const lead: FeedLead = {
+            email: emailClean,
+            postText: fullText.substring(0, 1200),
+            authorName: author || 'Hiring Manager',
+            authorProfile: link,
+            companyName: domainName.charAt(0).toUpperCase() + domainName.slice(1),
+            location: fullText.toLowerCase().includes('remote') ? 'Remote' : 'On-site',
+            jobType: fullText.toLowerCase().includes('contract') ? 'Contract' : 'Full-time',
+            extractedAt: new Date().toISOString(),
+            postTime: 'Recent',
+            leadType: 'email'
+          };
+          if (saveFeedLead(lead)) {
+            processedEmailsThisRun.add(emailClean);
+            totalRssLeads++;
+            console.log(`[RSS Scraper] ✅ Real email: ${emailClean} from ${feed.name}`);
+          }
+        }
+
+        // B: Synthetic email from domain in link
+        if (emails.length === 0 && link) {
+          const domainMatch = link.match(/https?:\/\/(?:www\.)?([^/?#]+)/);
+          const companyDomain = domainMatch?.[1]?.toLowerCase();
+          if (companyDomain && !isCompanyDomainRecentlyContacted(companyDomain)) {
+            const syntheticEmails = generateCompanyEmails(companyDomain);
+            if (syntheticEmails.length > 0) {
+              const primaryEmail = syntheticEmails[0];
+              if (!processedEmailsThisRun.has(primaryEmail)) {
+                const lead: FeedLead = {
+                  email: primaryEmail,
+                  postText: fullText.substring(0, 1200),
+                  authorName: 'Hiring Team',
+                  authorProfile: link,
+                  companyName: companyDomain.split('.')[0].charAt(0).toUpperCase() + companyDomain.split('.')[0].slice(1),
+                  location: fullText.toLowerCase().includes('remote') ? 'Remote' : 'On-site',
+                  jobType: fullText.toLowerCase().includes('contract') ? 'Contract' : 'Full-time',
+                  extractedAt: new Date().toISOString(),
+                  postTime: 'Recent',
+                  leadType: 'email'
+                };
+                if (saveFeedLead(lead)) {
+                  processedEmailsThisRun.add(primaryEmail);
+                  totalRssLeads++;
+                  console.log(`[RSS Scraper] 🔮 Synthetic lead: ${primaryEmail} from ${feed.name}`);
+                }
+              }
+            }
+          }
+        }
+      }
+      await delay(500);
+    } catch (rssErr: any) {
+      console.warn(`[RSS Scraper] ${feed.name} error: ${rssErr.message}`);
+    }
+  }
+
+  console.log(`[RSS Scraper] ✅ Finished RSS feeds. Total new leads: ${totalRssLeads}`);
 }
 
 
@@ -3796,8 +5381,46 @@ async function handleLinkedInFormSteps(page: any) {
   while (isFormOpen && safetyCounter < 15) {
     safetyCounter++;
 
+    // Ensure the Easy Apply modal is open. If not, wait a moment. If it still doesn't open, exit.
+    const modal = page.locator('.artdeco-modal, div[role="dialog"], .jobs-easy-apply-content').filter({ visible: true }).first();
+    if (await modal.count() === 0) {
+      await page.waitForTimeout(500);
+      if (await modal.count() === 0) {
+        console.log('[LinkedIn Form] Modal not detected. Exiting form steps.');
+        isFormOpen = false;
+        break;
+      }
+    }
+    const container = modal;
+
     // 1. Give form elements and transitions a brief moment to load/mount
     await page.waitForTimeout(150);
+
+    // Proactively check for global LinkedIn email warning/bounce alerts
+    try {
+      const emailAlertSelector = '[role="alert"], .artdeco-global-alert, [class*="alert"], [class*="banner"]';
+      const alerts = page.locator(emailAlertSelector).filter({ visible: true });
+      const alertCount = await alerts.count();
+      for (let i = 0; i < alertCount; i++) {
+        const alertEl = alerts.nth(i);
+        const text = (await alertEl.textContent() || '').toLowerCase();
+        if (text.includes('emails aren') && text.includes('through')) {
+          console.warn(`\n[LinkedIn Account Action Required] ⚠️ WARNING: LinkedIn reports: "Emails aren't getting through to one of your email addresses. Please update or confirm your email."`);
+          console.warn(`This bouncing/unconfirmed email issue will block Easy Apply submissions. Please log into your LinkedIn account in your web browser, go to Settings -> Sign in & security -> Email addresses, and verify/confirm your email address!`);
+
+          // Try to click dismiss button on this banner so it doesn't block the UI
+          const dismissBtn = alertEl.locator('button[aria-label="Dismiss"], button:has-text("dismiss"), button:has-text("Dismiss")').first();
+          if (await dismissBtn.count() > 0) {
+            console.log(`[LinkedIn Form] Attempting to dismiss the email warning banner...`);
+            await dismissBtn.click({ force: true }).catch(() => { });
+            await page.waitForTimeout(300);
+          }
+          break;
+        }
+      }
+    } catch (alertErr: any) {
+      console.warn(`[LinkedIn Form] Error checking global banners: ${alertErr.message}`);
+    }
 
     // 2. Proactively check if the application has already succeeded (Done/Success pebble)
     const successIndicators = [
@@ -3810,7 +5433,7 @@ async function handleLinkedInFormSteps(page: any) {
 
     let isSuccess = false;
     for (const sel of successIndicators) {
-      if (await page.locator(sel).filter({ visible: true }).count() > 0) {
+      if (await container.locator(sel).filter({ visible: true }).count() > 0) {
         console.log(`[LinkedIn Form] ✅ Success indicator detected: "${sel}". Application submitted successfully!`);
         isSuccess = true;
         break;
@@ -3819,7 +5442,7 @@ async function handleLinkedInFormSteps(page: any) {
 
     if (isSuccess) {
       // Click Done/Not now if visible to clean up
-      const doneBtn = page.locator('button:has-text("Done"), button:has-text("Not now")').filter({ visible: true }).first();
+      const doneBtn = container.locator('button:has-text("Done"), button:has-text("Not now")').filter({ visible: true }).first();
       if (await doneBtn.count() > 0) {
         await doneBtn.click({ force: true });
         await randomDelay(300, 600);
@@ -3856,8 +5479,8 @@ async function handleLinkedInFormSteps(page: any) {
       'button:has-text("Continue")',
       'button:has-text("Submit application")'
     ].join(', ');
-    const nextBtn = page.locator(nextBtnSelector).filter({ visible: true }).first();
-    const dismissBtn = page.locator('button[aria-label="Dismiss"]').filter({ visible: true }).first();
+    const nextBtn = container.locator(nextBtnSelector).filter({ visible: true }).first();
+    const dismissBtn = container.locator('button[aria-label="Dismiss"]').filter({ visible: true }).first();
 
     if (await nextBtn.count() > 0) {
       const btnText = (await nextBtn.textContent() || '').toLowerCase();
@@ -3881,7 +5504,7 @@ async function handleLinkedInFormSteps(page: any) {
     } else {
       // No next button — short wait then retry once
       await page.waitForTimeout(250); // ✅ Was 600ms
-      const nextBtnRetry = page.locator(nextBtnSelector).filter({ visible: true }).first();
+      const nextBtnRetry = container.locator(nextBtnSelector).filter({ visible: true }).first();
       if (await nextBtnRetry.count() > 0) {
         continue;
       }
@@ -3948,9 +5571,21 @@ async function dismissLinkedInPostApplyModal(page: any) {
 
 // Auto-fills standard inputs inside form containers
 async function autoFillStandardInputs(page: any) {
+  // Scope locators to the active modal/dialog if present to avoid selecting background inputs
+  let container = page;
+  try {
+    if (await page.locator('.artdeco-modal').filter({ visible: true }).count() > 0) {
+      container = page.locator('.artdeco-modal').filter({ visible: true }).first();
+    } else if (await page.locator('div[role="dialog"]').filter({ visible: true }).count() > 0) {
+      container = page.locator('div[role="dialog"]').filter({ visible: true }).first();
+    }
+  } catch (err) {
+    console.warn(`[Form Solver] Container scoping failed:`, err);
+  }
+
   // Proactively upload resume or files if file inputs are present
   try {
-    const fileInputs = page.locator('input[type="file"]');
+    const fileInputs = container.locator('input[type="file"]');
     const fileCount = await fileInputs.count();
     for (let i = 0; i < fileCount; i++) {
       const fileInput = fileInputs.nth(i);
@@ -3969,7 +5604,7 @@ async function autoFillStandardInputs(page: any) {
 
   // Fill text fields & textareas
   const inputSelector = 'input[type="text"], input[type="number"], input[type="tel"], input[type="email"], input:not([type]), textarea';
-  const textInputs = page.locator(inputSelector);
+  const textInputs = container.locator(inputSelector);
   const textCount = await textInputs.count();
   for (let i = 0; i < textCount; i++) {
     const input = textInputs.nth(i);
@@ -3981,7 +5616,7 @@ async function autoFillStandardInputs(page: any) {
 
       const val = await input.inputValue();
       if (!val) {
-        const labelText = await getLabelTextForInput(page, input);
+        const labelText = await getLabelTextForInput(container, input);
         await fillSingleInput(page, input, labelText);
       }
     } catch (e: any) {
@@ -3991,7 +5626,7 @@ async function autoFillStandardInputs(page: any) {
 
   // Handle dropdowns (select elements)
   try {
-    const selects = page.locator('select');
+    const selects = container.locator('select');
     const selectCount = await selects.count();
     for (let i = 0; i < selectCount; i++) {
       const sel = selects.nth(i);
@@ -4000,7 +5635,7 @@ async function autoFillStandardInputs(page: any) {
           continue;
         }
 
-        const labelText = await getLabelTextForInput(page, sel);
+        const labelText = await getLabelTextForInput(container, sel);
         const options = await sel.locator('option').all();
         const optionTexts = await Promise.all(options.map((o: any) => o.textContent()));
 
@@ -4092,7 +5727,7 @@ async function autoFillStandardInputs(page: any) {
 
   // Handle Radio buttons group solver
   try {
-    const radioInputs = page.locator('input[type="radio"], [role="radio"]');
+    const radioInputs = container.locator('input[type="radio"], [role="radio"]');
     const radioCount = await radioInputs.count();
 
     if (radioCount > 0) {
@@ -4136,7 +5771,7 @@ async function autoFillStandardInputs(page: any) {
           let optionText = '';
           if (id) {
             // Find label for this id
-            const labelEl = page.locator(`label[for="${id}"]`).first();
+            const labelEl = container.locator(`label[for="${id}"]`).first();
             if (await labelEl.count() > 0) {
               optionText = (await labelEl.textContent() || '').trim();
             }
@@ -4252,7 +5887,7 @@ async function autoFillStandardInputs(page: any) {
 
   // Handle Checkboxes solver
   try {
-    const checkboxes = page.locator('input[type="checkbox"], [role="checkbox"]');
+    const checkboxes = container.locator('input[type="checkbox"], [role="checkbox"]');
     const checkboxCount = await checkboxes.count();
 
     if (checkboxCount > 0) {
@@ -4264,7 +5899,7 @@ async function autoFillStandardInputs(page: any) {
           const id = await cb.getAttribute('id') || '';
           let labelText = '';
           if (id) {
-            const labelEl = page.locator(`label[for="${id}"]`).first();
+            const labelEl = container.locator(`label[for="${id}"]`).first();
             if (await labelEl.count() > 0) {
               labelText = (await labelEl.textContent() || '').trim();
             }
@@ -4331,7 +5966,7 @@ async function autoFillStandardInputs(page: any) {
   }
 
   // Run self-correcting validation repair to fix numeric/format errors before submitting
-  await checkAndFixValidationErrors(page);
+  await checkAndFixValidationErrors(container);
 }
 
 
@@ -5167,9 +6802,16 @@ async function main() {
   console.log(`[Init] Profile: ${CHROME_PROFILE_NAME}`);
 
   const portalsEnv = process.env.PORTALS;
-  const enabledPortals = portalsEnv
+  let enabledPortals = portalsEnv
     ? portalsEnv.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
-    : ['linkedin', 'instahyre', 'indeed', 'naukri', 'feed'];
+    : ['google_scouter', 'instahyre', 'indeed', 'naukri'];
+
+  // If UI dashboard toggled linkedin/feed, automatically include safe google_scouter
+  if (enabledPortals.includes('linkedin') || enabledPortals.includes('feed')) {
+    if (!enabledPortals.includes('google_scouter')) {
+      enabledPortals.push('google_scouter');
+    }
+  }
 
   console.log('[Init] Selected portals for execution:', enabledPortals);
 
@@ -5211,27 +6853,77 @@ async function main() {
       await registerStealthAndCursor(p);
     }
 
-    // ─── STEP 1: Execute LinkedIn Feed Scouter ───
+    // ─── SAFETY LOCK FOR LINKEDIN PORTAL ───
+    const allowUnsafeLinkedIn = process.env.ALLOW_UNSAFE_LINKEDIN === 'true';
+
+    // ─── STEP 1A: LinkedIn Feed Scouter (runs FIRST if selected — completely independent) ───
     if (enabledPortals.includes('feed')) {
-      console.log('[Init] Starting LinkedIn Feed Scouter...');
-      try {
-        await primaryPage.bringToFront();
-        await primaryPage.goto('https://www.linkedin.com/feed/', { waitUntil: 'domcontentloaded' }).catch(() => { });
-        await runLinkedInFeedScouter(primaryPage);
-      } catch (e: any) {
-        console.error('[LinkedIn Scouter] Pipeline failed with error:', e.message);
+      if (!allowUnsafeLinkedIn) {
+        console.warn('\n[ACCOUNT SAFETY GUARD] 🛑 LinkedIn Feed Scouter is DISABLED. Set ALLOW_UNSAFE_LINKEDIN=true to enable.');
+      } else {
+        const processedEmails = new Set<string>();
+        console.log('\n[Init] 🔵 Starting LinkedIn Feed Scouter FIRST (scrolling LinkedIn feed for hiring posts)...');
+        try {
+          await primaryPage.bringToFront();
+          // Go directly to LinkedIn search for hiring posts — sorted by date (newest first)
+          const firstQuery = 'React hiring Kolkata';
+          const startUrl = `https://www.linkedin.com/search/results/content/?sortBy=%22date_posted%22&keywords=${encodeURIComponent(firstQuery)}`;
+          await primaryPage.goto(startUrl, { waitUntil: 'domcontentloaded' }).catch(() => { });
+          await runLinkedInFeedScouter(primaryPage, processedEmails);
+        } catch (e: any) {
+          console.error('[LinkedIn Feed Scouter] Pipeline failed with error:', e.message);
+        }
+
+        // Auto outreach for LinkedIn feed leads
+        try {
+          await autoSendFeedOutreach(processedEmails);
+        } catch (e: any) {
+          console.error('[Auto Outreach] Pipeline failed with error:', e.message);
+        }
       }
     }
 
-    // ─── STEP 2: Execute LinkedIn Easy Apply Pipeline ───
-    if (enabledPortals.includes('linkedin')) {
-      console.log('[Init] Starting LinkedIn Job Apply Pipeline...');
+    // ─── STEP 1B: Safe Google Search Scouter + Open API Scouter (completely separate) ───
+    if (enabledPortals.includes('google_scouter') || enabledPortals.includes('google') || enabledPortals.includes('feed_google')) {
+      const processedEmails = new Set<string>();
+
+      console.log('\n[Init] 🛡️ Starting SAFE Google Search Scouter (ZERO LinkedIn account risk)...');
       try {
         await primaryPage.bringToFront();
-        await primaryPage.goto('https://www.linkedin.com/jobs/search/?f_AL=true&keywords=Senior%20Front-End%20Developer&location=India&sortBy=DD&f_TPR=r604800', { waitUntil: 'domcontentloaded' }).catch(() => { });
-        await runLinkedInPipeline(primaryPage);
+        await runGoogleSearchScouter(primaryPage, processedEmails);
       } catch (e: any) {
-        console.error('[LinkedIn Job Apply] Pipeline failed with error:', e.message);
+        console.error('[Google Search Scouter] Pipeline failed with error:', e.message);
+      }
+
+      console.log('\n[Init] 🌐 Fetching jobs from Open Developer APIs (0% browser risk)...');
+      try {
+        await runOpenApiScouter(processedEmails);
+      } catch (e: any) {
+        console.error('[Open API Scouter] Pipeline failed with error:', e.message);
+      }
+
+      console.log('[Init] Starting Auto Outreach for newly collected leads...');
+      try {
+        await autoSendFeedOutreach(processedEmails);
+      } catch (e: any) {
+        console.error('[Auto Outreach] Pipeline failed with error:', e.message);
+      }
+    }
+
+    // ─── STEP 2: Execute LinkedIn Easy Apply Pipeline (DISABLED by default for account safety) ───
+    if (enabledPortals.includes('linkedin')) {
+      if (!allowUnsafeLinkedIn) {
+        console.warn('\n[ACCOUNT SAFETY GUARD] 🛑 Direct browser navigation to linkedin.com is DISABLED to protect your account from 24h restrictions.');
+        console.warn('The agent will auto-apply on Naukri, Indeed, and Instahyre instead.\n');
+      } else {
+        console.log('[Init] Starting LinkedIn Job Apply Pipeline (ALLOW_UNSAFE_LINKEDIN=true)...');
+        try {
+          await primaryPage.bringToFront();
+          await primaryPage.goto('https://www.linkedin.com/jobs/search/?f_AL=true&keywords=Senior%20Front-End%20Developer&location=India&sortBy=DD&f_TPR=r604800', { waitUntil: 'domcontentloaded' }).catch(() => { });
+          await runLinkedInPipeline(primaryPage);
+        } catch (e: any) {
+          console.error('[LinkedIn Job Apply] Pipeline failed with error:', e.message);
+        }
       }
     }
 
