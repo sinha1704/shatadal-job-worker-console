@@ -3579,7 +3579,18 @@ export async function runLinkedInFeedScouter(page: any, processedEmailsThisRun =
     'frontend developer remote',
     'angular developer remote',
     'react developer work from home',
-    'frontend developer wfh'
+    'frontend developer wfh',
+
+    // ── Freelance / Freelancer Roles (Strictly Remote Only) ──
+    'freelance react developer remote',
+    'freelance nextjs developer remote',
+    'freelance frontend developer remote',
+    'freelance full stack developer remote',
+    'freelance technical lead remote',
+    'freelancer react remote',
+    'freelancer nextjs remote',
+    'freelancer full stack remote',
+    'freelance ai agent developer remote'
   ];
 
   // ✅ Sort by newest posts FIRST
