@@ -40,26 +40,57 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
     table { border-collapse:collapse !important; }
     a { color:#818cf8; text-decoration:none; }
     a:hover { text-decoration:underline; }
+
+    /* ── 3D Perspective & Executive Animations (Apple Mail, iOS, Webmail) ── */
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    @keyframes float3d {
+      0%, 100% { transform: perspective(900px) translateY(0px) rotateX(0deg); }
+      50% { transform: perspective(900px) translateY(-5px) rotateX(3deg); }
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(129,140,248,0.65), 0 10px 25px rgba(0,0,0,0.5); }
+      70% { box-shadow: 0 0 0 14px rgba(129,140,248,0), 0 14px 30px rgba(0,0,0,0.6); }
+      100% { box-shadow: 0 0 0 0 rgba(129,140,248,0), 0 10px 25px rgba(0,0,0,0.5); }
+    }
+    @keyframes cardEntrance {
+      0% { opacity: 0.92; transform: perspective(1200px) translateY(8px) scale(0.99); }
+      100% { opacity: 1; transform: perspective(1200px) translateY(0px) scale(1); }
+    }
+    .card-3d {
+      animation: cardEntrance 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .hero-animated {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 35%, #312e81 65%, #4c1d95 100%) !important;
+      background-size: 220% 220% !important;
+      animation: gradientShift 9s ease infinite;
+    }
+    .avatar-3d {
+      animation: float3d 4.5s ease-in-out infinite, pulseRing 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
   </style>
 </head>
 <body style="margin:0;padding:0;background-color:#020617;">
 <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:#020617;padding:24px 0;">
 <tr><td align="center">
 
-  <!-- ═══════════════ OUTER CARD ═══════════════ -->
-  <table border="0" cellpadding="0" cellspacing="0" width="620"
-         style="max-width:620px;background-color:#0f172a;border:1px solid #1e293b;
-                border-radius:18px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,0.6);">
+  <!-- ═══════════════ OUTER 3D CARD ═══════════════ -->
+  <table border="0" cellpadding="0" cellspacing="0" width="620" class="card-3d"
+         style="max-width:620px;background-color:#0b1120;border:1px solid rgba(129,140,248,0.22);
+                border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.78),0 0 0 1px rgba(255,255,255,0.04);">
 
-    <!-- ──────────── HEADER ──────────── -->
+    <!-- ──────────── 3D ANIMATED HEADER ──────────── -->
     <tr>
-      <td style="background:linear-gradient(135deg,#3730a3 0%,#6d28d9 45%,#a855f7 100%);padding:36px 32px 28px;text-align:center;">
+      <td class="hero-animated" style="background:linear-gradient(135deg,#0f172a 0%,#1e1b4b 40%,#312e81 75%,#4c1d95 100%);padding:38px 32px 30px;text-align:center;border-bottom:1px solid rgba(129,140,248,0.25);">
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
           <tr>
             <td align="center">
-              <img src="cid:profile-pic" alt="Shatadal Sundar Sinha" width="88" height="88"
-                   style="display:block;border-radius:50%;border:3px solid rgba(255,255,255,0.45);
-                          box-shadow:0 0 0 6px rgba(168,85,247,0.3),0 6px 20px rgba(0,0,0,0.4);" />
+              <img src="cid:profile-pic" alt="Shatadal Sundar Sinha" width="92" height="92" class="avatar-3d"
+                   style="display:block;border-radius:50%;border:3px solid rgba(199,210,254,0.6);
+                          box-shadow:0 0 0 6px rgba(99,102,241,0.28),0 12px 28px rgba(0,0,0,0.55);" />
             </td>
           </tr>
           <tr>
