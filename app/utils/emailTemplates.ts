@@ -64,9 +64,9 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
       animation: cardEntrance 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     .hero-animated {
-      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 35%, #312e81 65%, #4c1d95 100%) !important;
-      background-size: 220% 220% !important;
-      animation: gradientShift 9s ease infinite;
+      background: linear-gradient(135deg, #111827 0%, #1f2937 50%, #18181b 100%) !important;
+      background-size: 200% 200% !important;
+      animation: gradientShift 12s ease infinite;
     }
     .avatar-3d {
       animation: float3d 4.5s ease-in-out infinite, pulseRing 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
@@ -79,18 +79,18 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
 
   <!-- ═══════════════ OUTER 3D CARD ═══════════════ -->
   <table border="0" cellpadding="0" cellspacing="0" width="620" class="card-3d"
-         style="max-width:620px;background-color:#0b1120;border:1px solid rgba(129,140,248,0.22);
-                border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.78),0 0 0 1px rgba(255,255,255,0.04);">
+         style="max-width:620px;background-color:#0f172a;border:1px solid #1e293b;
+                border-radius:14px;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,0.65);">
 
-    <!-- ──────────── 3D ANIMATED HEADER ──────────── -->
+    <!-- ──────────── CLEAN EXECUTIVE HEADER ──────────── -->
     <tr>
-      <td class="hero-animated" style="background:linear-gradient(135deg,#0f172a 0%,#1e1b4b 40%,#312e81 75%,#4c1d95 100%);padding:38px 32px 30px;text-align:center;border-bottom:1px solid rgba(129,140,248,0.25);">
+      <td class="hero-animated" style="background:linear-gradient(135deg,#111827 0%,#1f2937 60%,#18181b 100%);padding:36px 32px 28px;text-align:center;border-bottom:1px solid #27272a;">
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
           <tr>
             <td align="center">
-              <img src="cid:profile-pic" alt="Shatadal Sundar Sinha" width="92" height="92" class="avatar-3d"
-                   style="display:block;border-radius:50%;border:3px solid rgba(199,210,254,0.6);
-                          box-shadow:0 0 0 6px rgba(99,102,241,0.28),0 12px 28px rgba(0,0,0,0.55);" />
+              <img src="cid:profile-pic" alt="Shatadal Sundar Sinha" width="88" height="88" class="avatar-3d"
+                   style="display:block;border-radius:50%;border:2px solid #52525b;
+                          box-shadow:0 8px 24px rgba(0,0,0,0.45);" />
             </td>
           </tr>
           <tr>
