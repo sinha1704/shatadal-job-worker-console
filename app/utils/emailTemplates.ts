@@ -106,20 +106,20 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           </tr>
           <!-- Contact bar -->
           <tr>
-            <td style="padding-top:12px; text-align:center;">
-              <table border="0" cellpadding="0" cellspacing="0" style="margin:0 auto; max-width:480px;">
+            <td style="padding-top:14px; text-align:center;">
+              <table border="0" cellpadding="0" cellspacing="0" style="margin:0 auto; max-width:500px;">
                 <tr>
-                  <td align="center" style="font-size:12px;color:#c4b5fd;padding-bottom:5px;">
-                    ✉&nbsp;<a href="mailto:shatadal17@gmail.com" style="color:#e0e7ff;font-weight:600;text-decoration:none;">shatadal17@gmail.com</a>
-                    &nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;
-                    📍&nbsp;<span style="color:#e0e7ff;font-weight:600;white-space:nowrap;">Kolkata, West Bengal, India</span>
+                  <td align="center" style="font-size:12px;color:#94a3b8;padding-bottom:5px;letter-spacing:0.01em;">
+                    <a href="mailto:shatadal17@gmail.com" style="color:#f1f5f9;font-weight:600;text-decoration:none;">shatadal17@gmail.com</a>
+                    &nbsp;&nbsp;&middot;&nbsp;&nbsp;
+                    <span style="color:#cbd5e1;font-weight:500;white-space:nowrap;">Kolkata, West Bengal, India</span>
                   </td>
                 </tr>
                 <tr>
-                  <td align="center" style="font-size:12.5px;color:#c4b5fd;">
-                    📞&nbsp;<span style="color:#e0e7ff;font-weight:600;white-space:nowrap;">+91 70636 44658</span>
+                  <td align="center" style="font-size:12px;color:#94a3b8;letter-spacing:0.02em;">
+                    <span style="color:#e2e8f0;font-weight:600;white-space:nowrap;">+91 70636 44658</span>
                     &nbsp;&nbsp;/&nbsp;&nbsp;
-                    <span style="color:#e0e7ff;font-weight:600;white-space:nowrap;">+91 93824 68250</span>
+                    <span style="color:#e2e8f0;font-weight:600;white-space:nowrap;">+91 93824 68250</span>
                   </td>
                 </tr>
               </table>
@@ -127,8 +127,8 @@ export function getGraphicOutreachTemplate(customMessage: string): string {
           </tr>
           <!-- AI Agent live link -->
           <tr>
-            <td style="padding-top:10px;font-size:12px;color:#a78bfa;">
-              🤖 Personal AI Agent:&nbsp;
+            <td style="padding-top:10px;font-size:11.5px;color:#94a3b8;letter-spacing:0.02em;">
+              Interactive Portfolio &amp; AI Assistant:&nbsp;
               <a href="https://shatadalpersonalassistent.vercel.app" style="color:#f0abfc;font-weight:700;">
                 shatadalpersonalassistent.vercel.app
               </a>
